@@ -297,7 +297,12 @@ a question. It offers two ways, and both reach Chad:
 
 The sender's **name is required** (Send stays greyed out until one is typed),
 so Chad can follow up to say it's fixed or ask for more; a reply email is
-optional. A Burton suggestion signed "Smiley :D" left nobody to answer.
+recommended (the form asks for it, and says so again once a message and name are typed). A
+Burton suggestion signed "Smiley :D" left nobody to answer. The window also asks for detail
+(which page, what was clicked, what was expected, what happened) and says screenshots or
+photos help; those go by **Email Chad instead**, whose pre-filled email reminds the sender to
+attach them. The form saves text only: photos would sit in a table anyone holding the public
+key can read, and the Supabase free plan is short of storage.
 
 If the table below is missing, the form says so and points people to email.
 

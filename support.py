@@ -78,7 +78,9 @@ def set_status(db, request_id, status):
 
 
 def _mailto(kind, message, name, store, page):
-    body = message.strip() or "(Describe the problem or idea here.)"
+    body = message.strip() or ("(Describe the problem or idea here: which page, what you clicked, "
+                               "what you expected and what happened. Attach any screenshots or "
+                               "photos to this email.)")
     meta = [f"Store: {store}" if store else "", f"Page: {page}" if page else "",
             f"From: {name.strip()}" if name.strip() else ""]
     body += "\n\n—\n" + "\n".join(m for m in meta if m)
@@ -119,13 +121,20 @@ def _window():
         max_chars=MESSAGE_MAX,
         placeholder="e.g. The Wayne hook tags printed the old price for Glacier Heavy Z. "
                     "Or: it would help if the break tracker showed who is late back.")
+    st.caption("**The more detail, the faster it gets fixed:** which page, what you clicked, "
+               "what you expected and what happened instead. **Screenshots or photos help a "
+               "lot.** Press **Email Chad instead** below and attach them there.")
+    if 0 < len(message.strip()) < 40:
+        st.caption("A little more detail would help: what were you doing, and what did you see?")
     c1, c2 = st.columns(2)
     # Required: Chad follows up with the person to say it's fixed or to ask more,
     # and a nickname alone ("Smiley :D") gave him nobody to answer.
     name = c1.text_input("Your name (required)", key="zb_support_name", max_chars=80,
                          placeholder="First and last name")
-    contact = c2.text_input("Email for a reply (optional)",
-                            key="zb_support_contact", max_chars=120)
+    # Optional, but asked for: it is how the person hears back, and when it's done.
+    contact = c2.text_input("Your email (recommended, so we can write back)",
+                            key="zb_support_contact", max_chars=120,
+                            placeholder="you@shopsmilez.com")
     st.caption(f"Sent with: **{store or 'no store'}** · **{page or 'this page'}**. "
                "Please don't include passwords or customer details.")
 
@@ -141,6 +150,11 @@ def _window():
     if message.strip() and not name.strip():
         st.caption("Add your name so Chad can let you know when it's fixed, or ask "
                    "you more about it.")
+    elif message.strip() and not contact.strip():
+        st.caption("Add your email too, so Chad can write to you directly: to ask a question "
+                   "about this, and to tell you when it's done.")
+    elif contact.strip() and "@" not in contact:
+        st.caption("That doesn't look like an email address. Check it so the reply reaches you.")
     if db is None:
         st.caption(f"Sending in ZiggyBot isn't available right now — please email "
                    f"**{EMAIL}**.")
