@@ -24,6 +24,28 @@ STORE_TZ = ZoneInfo("America/Detroit")
 
 UPDATES = [
     {
+        "id": "transfers-remove-save",
+        "until": dt.date(2026, 12, 15),
+        "title": "Transfers: remove a wrong scan, and save manifests for later",
+        "body": ("Thanks to Burton for the suggestion. Two things in **Transfers** that make "
+                 "a delivery easier. The colours work the same as before: green on the "
+                 "manifest, yellow scanned twice, red not on the manifest."),
+        "points": [
+            "**Scanned the wrong tag?** Open **Remove a scan** under the scan log, pick it and "
+            "press Remove. The tag goes back to how it was before that scan, so a red or "
+            "yellow one no longer stays that way after you drop the manifest in again",
+            "**Nothing is lost**: a removed scan stays in the scan log, crossed out, and in the "
+            "Excel download",
+            "**Got the manifest before the truck?** Drop it in and press **Save for later**. "
+            "It waits in a list for your store",
+            "**When the truck comes**, press **Check this one** on its line. The list shows "
+            "which are waiting, started or checked, and you can keep several at once",
+            "**Remove** takes a manifest off the list. Its scans are kept",
+        ],
+        "page": "transfers",
+        "page_label": "Open Transfers",
+    },
+    {
         "id": "preroll-tags-tidier",
         "until": dt.date(2026, 12, 16),
         "title": "Preroll tags look tidier",

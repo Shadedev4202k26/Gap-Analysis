@@ -7,7 +7,8 @@ that store picks up where it left off.
 
 The app's key is public, so the table only lets the app add and update a row,
 never delete one; "Start over" saves an empty check in its place. Table and
-policies: README -> "Transfer scans". If the table is missing, scanning works
+policies: README -> "Transfer scans". A scan taken back out with "Remove a scan" is marked
+removed inside the saved log (never deleted), so that is an update too. If the table is missing, scanning works
 exactly as before and the page says scans aren't being saved.
 """
 import datetime
@@ -53,3 +54,20 @@ def save(db, scan_key, store, name, packages, scanned, extras, log, n):
     except Exception as e:                                   # noqa: BLE001
         return str(e)
     return None
+
+
+def progress(db, keys):
+    """{scan_key: (packages scanned, tags not on the manifest)} for each check that has scans,
+    for the saved-manifest list's "waiting / started / checked". A key with no scans is left out."""
+    if db is None or not keys:
+        return {}
+    try:
+        data = db.table(TABLE).select("scan_key,state").in_("scan_key", list(keys)).execute().data
+    except Exception:                                        # noqa: BLE001
+        return {}
+    out = {}
+    for d in data or []:
+        st = d.get("state") or {}
+        if st.get("scanned") or st.get("extras"):
+            out[d["scan_key"]] = (len(st.get("scanned") or {}), len(st.get("extras") or {}))
+    return out
