@@ -295,6 +295,10 @@ a question. It offers two ways, and both reach Chad:
 * **Email Chad instead** — opens the person's email app addressed to
   chad@shopsmilez.com, with what they typed already in it.
 
+The sender's **name is required** (Send stays greyed out until one is typed),
+so Chad can follow up to say it's fixed or ask for more; a reply email is
+optional. A Burton suggestion signed "Smiley :D" left nobody to answer.
+
 If the table below is missing, the form says so and points people to email.
 
 ### Creating the table

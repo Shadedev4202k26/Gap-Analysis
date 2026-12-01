@@ -35,6 +35,8 @@ class StoreError(RuntimeError):
 
 
 def submit(db, kind, message, name="", contact="", store="", page=""):
+    if not name.strip():
+        raise ValueError("A support request needs the sender's name.")
     try:
         db.table(TABLE).insert({
             "kind": kind, "message": message.strip()[:MESSAGE_MAX],
@@ -118,8 +120,11 @@ def _window():
         placeholder="e.g. The Wayne hook tags printed the old price for Glacier Heavy Z. "
                     "Or: it would help if the break tracker showed who is late back.")
     c1, c2 = st.columns(2)
-    name = c1.text_input("Your name (optional)", key="zb_support_name", max_chars=80)
-    contact = c2.text_input("Phone or email for a reply (optional)",
+    # Required: Chad follows up with the person to say it's fixed or to ask more,
+    # and a nickname alone ("Smiley :D") gave him nobody to answer.
+    name = c1.text_input("Your name (required)", key="zb_support_name", max_chars=80,
+                         placeholder="First and last name")
+    contact = c2.text_input("Email for a reply (optional)",
                             key="zb_support_contact", max_chars=120)
     st.caption(f"Sent with: **{store or 'no store'}** · **{page or 'this page'}**. "
                "Please don't include passwords or customer details.")
@@ -129,10 +134,13 @@ def _window():
     with b1:
         sent = st.button("Send in ZiggyBot", type="primary", icon=":material/send:",
                          width="stretch", key="zb_support_send",
-                         disabled=db is None or not message.strip())
+                         disabled=db is None or not message.strip() or not name.strip())
     with b2:
         st.link_button("Email Chad instead", _mailto(kind, message, name, store, page),
                        icon=":material/mail:", width="stretch")
+    if message.strip() and not name.strip():
+        st.caption("Add your name so Chad can let you know when it's fixed, or ask "
+                   "you more about it.")
     if db is None:
         st.caption(f"Sending in ZiggyBot isn't available right now — please email "
                    f"**{EMAIL}**.")
