@@ -321,7 +321,7 @@ def _set(o, rect, size, q):
     o[NameObject("/Q")] = NumberObject(q)
 
 
-def fill(template_path, page_rows, tmpdir, tag, size_rows=None):
+def fill(template_path, page_rows, tmpdir, tag, size_rows=None, guides=True):
     """Fill one sheet of a preroll template. Returns the finished page's path."""
     sm = pt.build_slot_map(template_path)
     n = max(sm) if sm else 0
@@ -369,7 +369,7 @@ def fill(template_path, page_rows, tmpdir, tag, size_rows=None):
     if r.returncode != 0:
         raise RuntimeError(f"pdftk fill failed: {r.stderr.strip()}")
     pt._strip_markup(out)
-    return _finish(template_path, out, layouts, tmpdir, tag)
+    return _finish(template_path, out, layouts, tmpdir, tag, guides)
 
 
 def _new_field(writer, page, name, rect, size, q):
@@ -385,7 +385,7 @@ def _new_field(writer, page, name, rect, size, q):
     return writer._add_object(d)
 
 
-def _finish(template_path, filled, layouts, tmpdir, tag):
+def _finish(template_path, filled, layouts, tmpdir, tag, guides=True):
     """Cut guides, brand bars, bubbles and struck-out old prices over the filled
     sheet."""
     import io
@@ -401,7 +401,8 @@ def _finish(template_path, filled, layouts, tmpdir, tag):
     pw, ph = float(pg.mediabox[2]), float(pg.mediabox[3])
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=(pw, ph))
-    sb.draw_cut_guides(c, combine_tags.tag_cells(template_path), pw, ph)
+    if guides:
+        sb.draw_cut_guides(c, combine_tags.tag_cells(template_path), pw, ph)
     for s, lay in layouts.items():
         if "bar" in lay:
             bx, by, bw, bh = lay["bar"]

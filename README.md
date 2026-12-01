@@ -515,6 +515,23 @@ bar in the strain's colour runs under the brand line (as on the hook tags), the
 bubble is centred on the tag, and a sale's struck-out old price sits small above
 the new one. Hook and split tags don't use it.
 
+A mixed-colour sheet of coloured-frame tags (prerolls) is built tag by tag with
+nothing underneath: the cut lines are drawn once at the true tag edges. It used
+to lay a whole sheet of the first colour under the tags, whose own border sits a
+few points off (hybrid art ~6pt left of the others'), which showed as a second
+border line down the left and along the top, and as a strip of the wrong colour
+beside a tag of another colour. Hook tags still use the base sheet.
+
+**Before changing anything that makes tags, run `tools/compare_tags.py`.** It
+builds every kind (hook, 3.5″, 4″ and split; separate and mixed sheets) from the
+same made-up tags with an old and a new copy of the code and says which kinds
+changed. Only the kinds you meant to touch should differ:
+
+```bash
+git worktree add --detach ../old origin/main
+python tools/compare_tags.py ../old .          # prints "same" or "DIFFERENT" per kind
+```
+
 The Smilez wordmark is **not** in the templates. It used to be, and covering it
 at fill time could not work on the hook tags — it sat in the same band as the
 strain, so a patch large enough to hide it clipped large strain text and a patch

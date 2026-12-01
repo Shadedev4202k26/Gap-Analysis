@@ -212,16 +212,17 @@ def _apply_optimal_sizes(template_path, page_rows, tmpdir, tag):
     return out_tmpl
 
 
-def _fill_template(template_path, page_rows, tmpdir, tag, size_rows=None):
+def _fill_template(template_path, page_rows, tmpdir, tag, size_rows=None, guides=True):
     """Fill one page of a template with page_rows, return output pdf path.
     Sizes each field's font to fill its box better than default autosize.
 
     The 2 x 5 preroll templates are laid out by preroll_layout instead, from
     each tag's printed frame. `size_rows` is every row on the sheet (a mixed
-    sheet fills one template per strain type) so all its tags share sizes."""
+    sheet fills one template per strain type) so all its tags share sizes.
+    `guides=False` leaves the cut lines off: a mixed sheet draws its own."""
     import preroll_layout
     if preroll_layout.handles(template_path):
-        return preroll_layout.fill(template_path, page_rows, tmpdir, tag, size_rows)
+        return preroll_layout.fill(template_path, page_rows, tmpdir, tag, size_rows, guides)
     sm = build_slot_map(template_path)
     max_slots = max(sm.keys()) if sm else 0
     # Build a template variant with per-field optimal font sizes baked in.
@@ -236,7 +237,7 @@ def _fill_template(template_path, page_rows, tmpdir, tag, size_rows=None):
     if r.returncode != 0:
         raise RuntimeError(f"pdftk fill failed: {r.stderr.strip()}")
     _strip_markup(out_path)
-    return _finish_page(template_path, out_path, page_rows, tmpdir, tag)
+    return _finish_page(template_path, out_path, page_rows, tmpdir, tag, guides)
 
 
 def _strip_markup(path):
@@ -267,7 +268,7 @@ def _strip_markup(path):
         writer.write(f)
 
 
-def _finish_page(template_path, filled_path, page_rows, tmpdir, tag):
+def _finish_page(template_path, filled_path, page_rows, tmpdir, tag, guides=True):
     """Draw the cut guides and the deal badges.
 
     Rows fill slots 1..n in order, so row i belongs to slot i+1.
@@ -302,7 +303,7 @@ def _finish_page(template_path, filled_path, page_rows, tmpdir, tag):
     buf = _io.BytesIO()
     c = _canvas.Canvas(buf, pagesize=(pw, ph))
     drew = 0
-    if cells:
+    if cells and guides:
         sale_badges.draw_cut_guides(c, cells, pw, ph)
         drew += 1
     for i, row in enumerate(page_rows, 1):
