@@ -212,9 +212,16 @@ def _apply_optimal_sizes(template_path, page_rows, tmpdir, tag):
     return out_tmpl
 
 
-def _fill_template(template_path, page_rows, tmpdir, tag):
+def _fill_template(template_path, page_rows, tmpdir, tag, size_rows=None):
     """Fill one page of a template with page_rows, return output pdf path.
-    Sizes each field's font to fill its box better than default autosize."""
+    Sizes each field's font to fill its box better than default autosize.
+
+    The 2 x 5 preroll templates are laid out by preroll_layout instead, from
+    each tag's printed frame. `size_rows` is every row on the sheet (a mixed
+    sheet fills one template per strain type) so all its tags share sizes."""
+    import preroll_layout
+    if preroll_layout.handles(template_path):
+        return preroll_layout.fill(template_path, page_rows, tmpdir, tag, size_rows)
     sm = build_slot_map(template_path)
     max_slots = max(sm.keys()) if sm else 0
     # Build a template variant with per-field optimal font sizes baked in.

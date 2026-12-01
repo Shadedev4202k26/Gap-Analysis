@@ -24,6 +24,24 @@ STORE_TZ = ZoneInfo("America/Detroit")
 
 UPDATES = [
     {
+        "id": "preroll-tags-tidier",
+        "until": dt.date(2026, 12, 16),
+        "title": "Preroll tags look tidier",
+        "body": ("Thanks to Burton for the suggestion. The 3.5″ and 4″ preroll tags in "
+                 "**Shelf tags** got a clean-up. The deals and prices on them are exactly "
+                 "the same."),
+        "points": [
+            "**The border is whole again**: the sale bubble no longer breaks it",
+            "**The bubble sits in the middle**, level with the THC and the price",
+            "**Every tag on a sheet uses the same text sizes**; a long strain name goes on two "
+            "lines instead of shrinking",
+            "**\"BUY 5 / 15% OFF\" is bigger** and easier to read",
+            "**A sale shows the old price small and crossed out**, right above the new one",
+        ],
+        "page": "studio",
+        "page_label": "Open Shelf tags",
+    },
+    {
         "id": "transfers-new",
         "until": dt.date(2026, 12, 21),
         "highlight": True,
