@@ -13,6 +13,7 @@ asks people not to put anything private in it.
 Table and policies: README → "Support requests".
 """
 import datetime
+import re
 from urllib.parse import quote
 
 import streamlit as st
@@ -30,13 +31,26 @@ def configure(**kw):
     _deps.update(kw)
 
 
+_NAME_WORD = re.compile(r"^[^\W\d_](?:[^\W\d_]|['’.-])*$")
+
+
+def valid_name(name):
+    """True for a first and last name written with letters: "Jane Smith", "Mary-Ann O'Neil".
+
+    A nickname with a smiley, numbers or symbols ("Smiley :D", "xX_Bud_Xx"), or a single word,
+    isn't one. Nothing can tell a real name from a made-up one made of letters; this only
+    keeps out what is plainly not a name, so Chad has someone to write back to."""
+    words = (name or "").split()
+    return len(words) >= 2 and all(_NAME_WORD.match(w) for w in words)         and sum(1 for w in words if sum(c.isalpha() for c in w) >= 2) >= 2
+
+
 class StoreError(RuntimeError):
     """Supabase refused the call — usually the table has not been created."""
 
 
 def submit(db, kind, message, name="", contact="", store="", page=""):
-    if not name.strip():
-        raise ValueError("A support request needs the sender's name.")
+    if not valid_name(name):
+        raise ValueError("A support request needs the sender's first and last name.")
     try:
         db.table(TABLE).insert({
             "kind": kind, "message": message.strip()[:MESSAGE_MAX],
@@ -78,7 +92,9 @@ def set_status(db, request_id, status):
 
 
 def _mailto(kind, message, name, store, page):
-    body = message.strip() or "(Describe the problem or idea here.)"
+    body = message.strip() or ("(Describe the problem or idea here: which page, what you clicked, "
+                               "what you expected and what happened. Attach any screenshots or "
+                               "photos to this email.)")
     meta = [f"Store: {store}" if store else "", f"Page: {page}" if page else "",
             f"From: {name.strip()}" if name.strip() else ""]
     body += "\n\n—\n" + "\n".join(m for m in meta if m)
@@ -119,13 +135,22 @@ def _window():
         max_chars=MESSAGE_MAX,
         placeholder="e.g. The Wayne hook tags printed the old price for Glacier Heavy Z. "
                     "Or: it would help if the break tracker showed who is late back.")
+    st.caption("**The more detail, the faster it gets fixed:** which page, what you clicked, "
+               "what you expected and what happened instead. **Screenshots or photos help a "
+               "lot.** Press **Email Chad instead** below and attach them there.")
+    if 0 < len(message.strip()) < 40:
+        st.caption("A little more detail would help: what were you doing, and what did you see?")
+    st.markdown("**Requests without an associate's real first and last name will not be "
+                "received.**")
     c1, c2 = st.columns(2)
     # Required: Chad follows up with the person to say it's fixed or to ask more,
     # and a nickname alone ("Smiley :D") gave him nobody to answer.
-    name = c1.text_input("Your name (required)", key="zb_support_name", max_chars=80,
-                         placeholder="First and last name")
-    contact = c2.text_input("Email for a reply (optional)",
-                            key="zb_support_contact", max_chars=120)
+    name = c1.text_input("Your first and last name (required)", key="zb_support_name",
+                         max_chars=80, placeholder="e.g. Jane Smith")
+    # Optional, but asked for: it is how the person hears back, and when it's done.
+    contact = c2.text_input("Your email (recommended, so we can write back)",
+                            key="zb_support_contact", max_chars=120,
+                            placeholder="you@shopsmilez.com")
     st.caption(f"Sent with: **{store or 'no store'}** · **{page or 'this page'}**. "
                "Please don't include passwords or customer details.")
 
@@ -134,13 +159,21 @@ def _window():
     with b1:
         sent = st.button("Send in ZiggyBot", type="primary", icon=":material/send:",
                          width="stretch", key="zb_support_send",
-                         disabled=db is None or not message.strip() or not name.strip())
+                         disabled=db is None or not message.strip() or not valid_name(name))
     with b2:
         st.link_button("Email Chad instead", _mailto(kind, message, name, store, page),
                        icon=":material/mail:", width="stretch")
-    if message.strip() and not name.strip():
-        st.caption("Add your name so Chad can let you know when it's fixed, or ask "
+    if name.strip() and not valid_name(name):
+        st.caption("Please use your real first and last name, with letters only (like Jane Smith), "
+                   "not a nickname, so Chad knows who to write back to.")
+    elif message.strip() and not name.strip():
+        st.caption("Add your first and last name so Chad can let you know when it's fixed, or ask "
                    "you more about it.")
+    elif message.strip() and not contact.strip():
+        st.caption("Add your email too, so Chad can write to you directly: to ask a question "
+                   "about this, and to tell you when it's done.")
+    elif contact.strip() and "@" not in contact:
+        st.caption("That doesn't look like an email address. Check it so the reply reaches you.")
     if db is None:
         st.caption(f"Sending in ZiggyBot isn't available right now — please email "
                    f"**{EMAIL}**.")
