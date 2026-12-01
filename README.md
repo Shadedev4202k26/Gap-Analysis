@@ -443,6 +443,65 @@ create policy "scans update" on public.transfer_scans
 The app's key is public, so these rows are package tags and product names only:
 nothing about people. Scan times are Michigan time.
 
+**Remove a scan** (under the scan log) marks a scan removed instead of deleting it: the
+scan stays in the saved log with a `removed` time, the page stops counting it, and the
+tag goes back to how it was without that scan (a manifest tag with no scans left is not
+scanned again; a tag that was only scanned red leaves the red list). The Excel
+download keeps the scan, labelled `REMOVED (was: …)`, with a "Removed at" column. This
+lives inside the saved `state`, so it needs no change to the table.
+
+### Saved manifests
+
+A store can drop in a manifest ahead of the truck, press **Save for later**, and pick it
+from the store's list (**Check this one**) when the delivery comes; the list shows each
+one as Waiting, Started (N of M scanned) or Checked. It is kept under the same key as the
+scans (`manifest_store.py`), so a saved manifest and the same file dropped in later are the
+same check. **Remove** marks it removed (the table follows the same add-and-update-only
+rule); its scans are kept, and saving it again brings it back.
+
+Without this table, Transfers works as before and says saved manifests "aren't switched
+on yet". Run in the Supabase **SQL Editor** of the **Ziggybot** project (safe to run again):
+
+```sql
+create table if not exists public.transfer_manifests (
+    manifest_key  text primary key check (length(manifest_key) between 1 and 120),
+    store         text not null default '' check (length(store) <= 60),
+    label         text not null default '' check (length(label) <= 80),
+    manifest_no   text not null default '' check (length(manifest_no) <= 60),
+    sender        text not null default '' check (length(sender) <= 120),
+    file_name     text not null default '' check (length(file_name) <= 200),
+    packages      integer not null default 0,
+    manifest_rows jsonb not null,
+    removed       boolean not null default false,
+    saved_at      timestamptz not null default now()
+);
+
+create index if not exists transfer_manifests_store_idx
+    on public.transfer_manifests (store, saved_at desc);
+
+-- Save, update and mark removed; never delete one.
+grant usage on schema public to anon, authenticated;
+revoke all on public.transfer_manifests from anon, authenticated;
+grant select, insert, update on public.transfer_manifests to anon, authenticated;
+
+alter table public.transfer_manifests enable row level security;
+
+drop policy if exists "manifests read"   on public.transfer_manifests;
+drop policy if exists "manifests insert" on public.transfer_manifests;
+drop policy if exists "manifests update" on public.transfer_manifests;
+
+create policy "manifests read"   on public.transfer_manifests
+    for select to anon, authenticated using (true);
+create policy "manifests insert" on public.transfer_manifests
+    for insert to anon, authenticated with check (true);
+create policy "manifests update" on public.transfer_manifests
+    for update to anon, authenticated using (true) with check (true);
+```
+
+Rows are package tags, product names and the sending company's name (as printed on the
+manifest): nothing about people. Check it works: `python tools/check_transfers.py`
+covers the rules without a database.
+
 ## Usage
 
 **Settings → Usage by store** shows which stores use which tools: a heat map of

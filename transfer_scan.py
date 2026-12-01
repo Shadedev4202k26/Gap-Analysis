@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+import manifest_store
 import scan_store
 import transfer_names
 
@@ -239,9 +240,55 @@ LOG_LABEL = {"ok": "On the manifest", "dupe": "Scanned again", "extra": "NOT on 
              "unclear": "Couldn't match"}
 
 
+def live(log):
+    """The scans that still count: a removed scan stays in the log, but the page ignores it."""
+    return [e for e in log if not e.get("removed")]
+
+
+def last_of(log):
+    """The banner for the newest scan that still counts: (status, tag, note), or None."""
+    e = next(iter(reversed(live(log))), None)
+    return (e["status"], e["tag"], e["note"]) if e else None
+
+
+def remove_scans(log, scanned, extras, numbers, when):
+    """Take scans out of the check, as if they had never been scanned, but keep them in the log.
+
+    `numbers` are the scans' numbers (the log's "n"). Each is marked removed (with the
+    time), never deleted, so the log and the Excel download still show it and the saved
+    row only ever gets updated. Then each tag it touched is worked out again from the
+    scans that are left:
+      - a manifest tag with no scans left goes back to "not scanned";
+      - if its first scan was removed, its next one becomes the "On the manifest" scan
+        and the rest stay "Scanned again";
+      - a tag that isn't on the manifest leaves the red list once none of its scans are left.
+    Changes `log`, `scanned` and `extras` in place. Returns how many scans were removed."""
+    gone, touched = set(numbers), []
+    for e in log:
+        if e["n"] in gone and not e.get("removed"):
+            e["removed"] = when
+            touched.append((e["status"], e["tag"]))
+    for tag in {t for s, t in touched if s in ("ok", "dupe")}:
+        left = [e for e in log if e["tag"] == tag and e["status"] in ("ok", "dupe")
+                and not e.get("removed")]
+        for i, e in enumerate(left):
+            e["status"] = "ok" if i == 0 else "dupe"
+        if left:
+            scanned[tag] = left[0]["time"]
+        else:
+            scanned.pop(tag, None)
+    for tag in {t for s, t in touched if s == "extra" and len(t) == 24}:
+        left = [e for e in log if e["tag"] == tag and e["status"] == "extra" and not e.get("removed")]
+        if left:
+            extras[tag] = left[0]["time"]
+        else:
+            extras.pop(tag, None)
+    return len(touched)
+
+
 def results_xlsx(rows, scanned, extras, log=()):
     """The finished check as a spreadsheet: one line per manifest tag, then extras;
-    and a second sheet with every scan in the order it happened."""
+    and a second sheet with every scan in the order it happened, removed ones too."""
     out = []
     for r in rows:
         out.append({"Package ID": r["tag"], "Item": r["item"], "Quantity": r["qty"],
@@ -254,10 +301,17 @@ def results_xlsx(rows, scanned, extras, log=()):
     with pd.ExcelWriter(buf) as xw:
         pd.DataFrame(out).to_excel(xw, index=False, sheet_name="Transfers")
         if log:
-            pd.DataFrame([{"#": e["n"], "Time": e["time"], "Scanned": e["tag"],
-                           "Result": LOG_LABEL.get(e["status"], e["status"]),
-                           "Item": e["item"], "Note": e["note"]} for e in log]
-                         ).to_excel(xw, index=False, sheet_name="Scan log")
+            any_removed = any(e.get("removed") for e in log)
+            lines = []
+            for e in log:
+                label = LOG_LABEL.get(e["status"], e["status"])
+                line = {"#": e["n"], "Time": e["time"], "Scanned": e["tag"],
+                        "Result": f"REMOVED (was: {label})" if e.get("removed") else label,
+                        "Item": e["item"], "Note": e["note"]}
+                if any_removed:
+                    line["Removed at"] = e.get("removed", "")
+                lines.append(line)
+            pd.DataFrame(lines).to_excel(xw, index=False, sheet_name="Scan log")
     return buf.getvalue()
 
 
@@ -318,6 +372,12 @@ _CSS = """
 .ts-row.got{background:rgba(34,197,94,.20);border-color:#22C55E}
 .ts-row.extra{background:rgba(239,68,68,.16);border-color:#EF4444}
 .ts-row.dupe{background:rgba(234,179,8,.16);border-color:#EAB308}
+.ts-row.gone{opacity:.5;border-style:dashed}
+.ts-row.gone b{font-weight:400;text-decoration:line-through}
+.ts-pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;
+    font-family:'Inter',sans-serif;border:1px solid rgba(148,163,184,.4);color:#CBD5E1}
+.ts-pill.go{border-color:#22C55E;color:#BBF7D0;background:rgba(34,197,94,.14)}
+.ts-pill.mid{border-color:#EAB308;color:#FEF08A;background:rgba(234,179,8,.12)}
 </style>
 """
 
@@ -415,6 +475,149 @@ _BANNERS = {
 }
 
 
+def _when(iso):
+    try:
+        t = datetime.datetime.fromisoformat(str(iso).replace("Z", "+00:00")).astimezone(STORE_TZ)
+        return t.strftime("%a %b %d").replace(" 0", " ")
+    except Exception:                                        # noqa: BLE001
+        return ""
+
+
+def _status_pill(item, prog):
+    """Waiting / Started (N of M) / Checked, from the scans saved for that manifest."""
+    got, extra = prog.get(item["key"], (0, 0))
+    if not got and not extra:
+        return '<span class="ts-pill">Waiting</span>'
+    if got >= item["packages"]:
+        more = f" · {extra} not on it" if extra else ""
+        return f'<span class="ts-pill go">Checked ✅{more}</span>'
+    return f'<span class="ts-pill mid">Started · {got} of {item["packages"]} scanned</span>'
+
+
+def st_session():
+    import streamlit as st
+    return st.session_state
+
+
+def _open_saved(item):
+    """Button on a saved manifest: make it the one being checked."""
+    ss = st_session()
+    db, _ = _ctx()
+    rows, err = manifest_store.rows(db, item["key"])
+    if err or not rows:
+        ss["ts_list_msg"] = ("warning", f"Couldn't open that manifest: {err or 'it has no packages.'}")
+        return
+    ss.update(ts_saved_src=item, ts_sig=("saved", item["key"]), ts_all=rows, ts_err=None,
+              ts_name=manifest_store.title(item), ts_pick=None)
+    _restart(ss)
+
+
+def _drop_saved(item):
+    """Button on a saved manifest: take it off the list."""
+    db, _ = _ctx()
+    err = manifest_store.remove(db, item["key"])
+    st_session()["ts_list_msg"] = (("warning", f"Couldn't remove it: {err}") if err else
+                                   ("success", f"Removed “{manifest_store.title(item)}” from the list. "
+                                               "Any scans on it are kept: save it again to get it back."))
+
+
+_CLEAR = ("ts_key", "ts_resumed", "ts_save_err", "ts_saved_n", "ts_sig", "ts_all", "ts_pick",
+          "ts_manifest", "ts_rows", "ts_err", "ts_scanned", "ts_extras", "ts_last", "ts_n", "ts_log",
+          "ts_name", "ts_input", "ts_listed", "ts_save_msg", "ts_remove_pick")
+
+
+def _clear_upload(ss):
+    """Forget the open manifest and give the upload and paste boxes new keys, so they are
+    empty on screen too (a widget's old key can't be reliably emptied from here)."""
+    for k in _CLEAR + ("ts_label",):
+        ss.pop(k, None)
+    ss["ts_up"] = ss.get("ts_up", 0) + 1
+
+
+def _leave_saved():
+    """Back from a saved manifest to the list. Its scans stay saved."""
+    ss = st_session()
+    for k in _CLEAR + ("ts_saved_src",):
+        ss.pop(k, None)
+
+
+def _saved_list(db, store):
+    """The store's saved manifests, each with a button to check it and one to remove it."""
+    import streamlit as st
+    ss = st.session_state
+    items, err = manifest_store.listing(db, store)
+    msg = ss.pop("ts_list_msg", None)
+    if msg:
+        getattr(st, msg[0])(msg[1])
+    if err:
+        if manifest_store.missing(err):
+            st.info("📌 **Saved manifests aren't switched on yet.** They need a one-time set-up in "
+                    "the database (Chad has the steps). Until then, drop in a manifest below and "
+                    "check it as usual.")
+        elif "no Supabase" in err:
+            st.caption("Saved manifests need the database, which isn't connected right now.")
+        else:
+            st.warning(f"Couldn't load the saved manifests just now ({err[:120]}). "
+                       "You can still drop in a manifest below.")
+        return
+    if not items:
+        st.caption(f"📌 Got a manifest before the truck? Drop it in below and press **Save for later**. "
+                   f"It waits here for {store}.")
+        return
+    prog = scan_store.progress(db, [i["key"] for i in items])
+    st.markdown(f"**📌 Saved manifests for {_esc(store)}** · pick the one that's on the truck")
+    for it in items:
+        with st.container(border=True):
+            c1, c2, c3 = st.columns([3.4, 1.7, 1.2], vertical_alignment="center")
+            bits = [x for x in (it.get("sender"), f"{it['packages']} packages",
+                                f"saved {_when(it.get('saved_at'))}" if it.get("saved_at") else "") if x]
+            c1.markdown(f"**{_esc(manifest_store.title(it))}** &nbsp;{_status_pill(it, prog)}"
+                        f"<br><span style='opacity:.7;font-size:13px'>{_esc(' · '.join(bits))}</span>",
+                        unsafe_allow_html=True)
+            c2.button("Check this one", key=f"ts_open_{it['key']}", type="primary", width="stretch",
+                      on_click=_open_saved, args=(it,))
+            c3.button("Remove", key=f"ts_drop_{it['key']}", width="stretch",
+                      on_click=_drop_saved, args=(it,))
+    st.divider()
+
+
+def _save_for_later(db, store, rows):
+    """After a manifest is dropped in: keep it on the store's list for the delivery."""
+    import streamlit as st
+    ss = st.session_state
+    if ss.get("ts_listed"):
+        st.caption("📌 This manifest is in this store's saved list.")
+        return
+    msg = ss.pop("ts_save_msg", None)
+    if msg:
+        getattr(st, msg[0])(msg[1])
+
+    def go():
+        pick = ss.get("ts_pick") or ""
+        no = pick or next((r["manifest"] for r in rows if r.get("manifest")), "")
+        sender = next((r.get("sender") for r in rows if r.get("sender")), "")
+        err = manifest_store.save(db, ss["ts_key"], store, rows, name=ss.get("ts_name", ""),
+                                  label=ss.get("ts_label", ""), manifest_no=no, sender=sender)
+        if err is None:
+            # Done with this one: clear the page so the list shows it and the next can go in.
+            title = manifest_store.title({"label": ss.get("ts_label", ""), "manifest_no": no,
+                                          "file_name": ss.get("ts_name", "")})
+            _clear_upload(ss)
+            ss["ts_list_msg"] = ("success", f"📌 Saved “{title}” for later. Drop in the next one, "
+                                            "or press Check this one when the truck comes.")
+        elif manifest_store.missing(err):
+            ss["ts_save_msg"] = ("info", "Saved manifests aren't switched on yet (they need a one-time "
+                                         "set-up in the database; Chad has the steps).")
+        else:
+            ss["ts_save_msg"] = ("warning", f"Couldn't save it just now ({err[:120]}).")
+
+    with st.container(border=True):
+        c1, c2 = st.columns([4, 1.6], vertical_alignment="bottom")
+        c1.text_input("Truck not here yet? Save this manifest for later (name is optional)",
+                      key="ts_label", max_chars=80, placeholder="e.g. Friday's truck")
+        c2.button("📌 Save for later", key="ts_save_later", on_click=go, width="stretch")
+
+
 def render():
     import time
     import streamlit as st
@@ -432,30 +635,43 @@ def render():
       <div class="instr-step"><span class="instr-icon">3</span><span>Anything <strong>not scanned</strong> or <strong>not on the manifest</strong> shows at the top. Download the result when you're done</span></div>
     </div></div>""", unsafe_allow_html=True)
 
-    up = st.file_uploader("Metrc manifest", type=["pdf", "xlsx", "csv"], key="ts_file",
-                          label_visibility="collapsed")
-    with st.expander("No spreadsheet? Paste the package tags instead"):
-        pasted = st.text_area("Package tags", key="ts_paste", height=110,
-                              placeholder="One tag per line, or copied straight from the manifest",
-                              label_visibility="collapsed")
-
-    # A new file starts a new check; the same one keeps its scans.
-    if up is not None:
-        data = up.getvalue()
-        sig = ("file", up.name, len(data))
-        if ss.get("ts_sig") != sig:
-            rows, err = read_manifest(data, up.name)
-            ss.update(ts_sig=sig, ts_all=rows, ts_err=err, ts_name=up.name, ts_pick=None)
-            _restart(ss)
-    elif pasted.strip():
-        sig = ("paste", pasted)
-        if ss.get("ts_sig") != sig:
-            rows, err = read_pasted(pasted)
-            ss.update(ts_sig=sig, ts_all=rows, ts_err=err, ts_name="pasted tags", ts_pick=None)
-            _restart(ss)
+    db, store = _ctx()
+    src = ss.get("ts_saved_src")
+    if src:
+        # Opened from the saved list: no upload needed.
+        c1, c2 = st.columns([5, 2], vertical_alignment="center")
+        c1.markdown(f"📌 **Saved manifest:** {_esc(manifest_store.title(src))}")
+        c2.button("← Saved manifests", key="ts_back", on_click=_leave_saved, width="stretch")
     else:
-        ss.pop("ts_sig", None)
-        return
+        # The saved list goes above the upload box, but only while nothing is open: it is read
+        # from the database, which a page that re-runs on every scan shouldn't do.
+        list_slot = st.container()
+        up = st.file_uploader("Metrc manifest", type=["pdf", "xlsx", "csv"], key=f"ts_file_{ss.get('ts_up', 0)}",
+                              label_visibility="collapsed")
+        with st.expander("No spreadsheet? Paste the package tags instead"):
+            pasted = st.text_area("Package tags", key=f"ts_paste_{ss.get('ts_up', 0)}", height=110,
+                                  placeholder="One tag per line, or copied straight from the manifest",
+                                  label_visibility="collapsed")
+
+        # A new file starts a new check; the same one keeps its scans.
+        if up is not None:
+            data = up.getvalue()
+            sig = ("file", up.name, len(data))
+            if ss.get("ts_sig") != sig:
+                rows, err = read_manifest(data, up.name)
+                ss.update(ts_sig=sig, ts_all=rows, ts_err=err, ts_name=up.name, ts_pick=None)
+                _restart(ss)
+        elif pasted.strip():
+            sig = ("paste", pasted)
+            if ss.get("ts_sig") != sig:
+                rows, err = read_pasted(pasted)
+                ss.update(ts_sig=sig, ts_all=rows, ts_err=err, ts_name="pasted tags", ts_pick=None)
+                _restart(ss)
+        else:
+            ss.pop("ts_sig", None)
+            with list_slot:
+                _saved_list(db, store)
+            return
     if ss.get("ts_err"):
         st.error(ss["ts_err"])
         return
@@ -476,7 +692,6 @@ def render():
     ss["ts_rows"] = [r for r in ss["ts_all"] if pick is None or r["manifest"] == pick]
 
     # The same manifest at the same store is the same check: bring back its scans.
-    db, store = _ctx()
     skey = scan_store.key(store, [r["tag"] for r in ss["ts_rows"]])
     if ss.get("ts_key") != skey:
         ss["ts_key"] = skey
@@ -486,13 +701,17 @@ def render():
         if saved and (saved.get("scanned") or saved.get("extras") or log):
             ss.update(ts_scanned=saved.get("scanned") or {}, ts_extras=saved.get("extras") or {},
                       ts_log=log, ts_n=saved.get("n") or len(log),
-                      ts_last=(log[-1]["status"], log[-1]["tag"], log[-1]["note"]) if log else None)
+                      ts_last=last_of(log))
             ss["ts_resumed"] = (ss["ts_n"], saved.get("updated_at"))
         else:
             _restart(ss)
             ss.pop("ts_resumed", None)
         ss["ts_saved_n"] = ss.get("ts_n", 0)
+        ss["ts_listed"] = bool(src) or manifest_store.is_listed(db, skey)[0]
+        ss.pop("ts_label", None)
 
+    if not src:
+        _save_for_later(db, store, ss["ts_rows"])
     tab_scan, tab_names = st.tabs(["📦  Scan tags", "🏷️  Dutchie names"])
     with tab_scan:
         _scan_tab(ss, ss["ts_rows"])
@@ -517,7 +736,8 @@ def _scan_tab(ss, rows):
         except Exception:                                    # noqa: BLE001
             pass
         st.info(f"Picked up where this transfer left off{when}: {len(scanned)} of {len(rows)} scanned. "
-                "Use Start over below to clear it.")
+                + ("Use Clear all scans below to start it again." if ss.get("ts_saved_src")
+                   else "Use Start over below to clear it."))
 
     def on_scan():
         # A quick second scan can land before the box has cleared, joining two
@@ -580,20 +800,56 @@ def _scan_tab(ss, rows):
         st.warning("Every package on the manifest is scanned, but some tags that were scanned are not on it.")
 
     log = ss.get("ts_log", [])
+    counted = live(log)
     if log:
-        again = sum(1 for e in log if e["status"] == "dupe")
-        bad = sum(1 for e in log if e["status"] in ("extra", "unclear"))
-        st.markdown(f"**Scan log** · {len(log)} scans"
+        again = sum(1 for e in counted if e["status"] == "dupe")
+        bad = sum(1 for e in counted if e["status"] in ("extra", "unclear"))
+        gone = len(log) - len(counted)
+        st.markdown(f"**Scan log** · {len(counted)} scans"
                     + (f" · {again} scanned again" if again else "")
-                    + (f" · {bad} not matched" if bad else ""))
+                    + (f" · {bad} not matched" if bad else "")
+                    + (f" · {gone} removed" if gone else ""))
         icon = {"ok": "✅", "dupe": "⚠️", "extra": "❌", "unclear": "❓"}
         css = {"ok": " got", "dupe": " dupe", "extra": " extra", "unclear": " extra"}
         with st.container(height=260):
             st.markdown("".join(
+                (f'<div class="ts-row gone">{e["time"]}&nbsp;🗑️&nbsp;<b>{_esc(e["tag"])}</b>'
+                 f'<i>Removed at {_esc(e["removed"])} (was: {LOG_LABEL.get(e["status"], "")})</i></div>')
+                if e.get("removed") else
                 f'<div class="ts-row{css.get(e["status"], "")}">{e["time"]}'
                 f'&nbsp;{icon.get(e["status"], "")}&nbsp;{_esc(e["tag"])}'
                 f'<i>{_esc(" · ".join(x for x in (e["item"], LOG_LABEL.get(e["status"], ""), e["note"]) if x))}</i></div>'
                 for e in reversed(log)), unsafe_allow_html=True)
+
+    # Take a wrong or accidental scan back out. It stays in the log (struck through) and in
+    # the Excel download; the tag goes back to what it would be without that scan.
+    removed_n = ss.pop("ts_removed_n", 0)
+    if removed_n:
+        st.toast(f"Removed {removed_n} scan{'s' if removed_n != 1 else ''}. The tags went back to what "
+                 "they were before.", icon="🗑️")
+    if counted:
+        def on_remove():
+            nums = ss.get("ts_remove_pick") or []
+            if nums:
+                ss["ts_removed_n"] = remove_scans(ss["ts_log"], scanned, extras, nums, now_text())
+                ss["ts_last"] = last_of(ss["ts_log"])
+                ss["ts_saved_n"] = None            # something changed: save it
+            ss["ts_remove_pick"] = []
+
+        problems = sum(1 for e in counted if e["status"] != "ok")
+        by_n = {e["n"]: e for e in counted}
+        icon = {"ok": "✅", "dupe": "⚠️", "extra": "❌", "unclear": "❓"}
+        with st.expander("🗑️ Scanned the wrong tag? Remove a scan"
+                         + (f" ({problems} came up yellow or red)" if problems else "")):
+            st.multiselect(
+                "Scans to remove", list(reversed(list(by_n))), key="ts_remove_pick",
+                format_func=lambda n: (f"{by_n[n]['time']} · {icon.get(by_n[n]['status'], '')} "
+                                       f"{by_n[n]['tag']} · {LOG_LABEL.get(by_n[n]['status'], '')}"),
+                placeholder="Pick the scan (newest first), or type part of a tag",
+                help="A removed scan no longer counts: the tag goes back to green, yellow or "
+                     "not-scanned as if that scan never happened. It stays in the scan log, "
+                     "crossed out, and in the Excel download.")
+            st.button("Remove the picked scans", key="ts_remove", on_click=on_remove)
     st.markdown("**Packages**")
 
     body = []
@@ -623,9 +879,14 @@ def _scan_tab(ss, rows):
                        data=results_xlsx(rows, scanned, extras, log),
                        file_name="transfers.xlsx",
                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    if st.button("Start over with a new manifest", key="ts_reset"):
+    if ss.get("ts_saved_src"):
+        if st.button("Clear all scans on this manifest", key="ts_reset"):
+            scan_store.save(db, ss.get("ts_key", ""), store, ss.get("ts_name", ""), len(rows), {}, {}, [], 0)
+            _restart(ss)
+            ss.update(ts_saved_n=0, ts_remove_pick=[])
+            ss.pop("ts_resumed", None)
+            st.rerun()
+    elif st.button("Start over with a new manifest", key="ts_reset"):
         scan_store.save(db, ss.get("ts_key", ""), store, ss.get("ts_name", ""), len(rows), {}, {}, [], 0)
-        for k in ("ts_key", "ts_resumed", "ts_save_err", "ts_saved_n", "ts_sig", "ts_all", "ts_pick", "ts_manifest", "ts_rows", "ts_err", "ts_scanned", "ts_extras", "ts_last", "ts_n", "ts_log",
-                  "ts_name", "ts_input", "ts_file", "ts_paste"):
-            ss.pop(k, None)
+        _clear_upload(ss)
         st.rerun()
