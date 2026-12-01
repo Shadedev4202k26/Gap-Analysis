@@ -37,6 +37,7 @@ UPDATES = [
             "lines instead of shrinking",
             "**\"BUY 5 / 15% OFF\" is bigger** and easier to read",
             "**A sale shows the old price small and crossed out**, right above the new one",
+            "**A line in the strain's colour under the brand**, like the hook tags",
         ],
         "page": "studio",
         "page_label": "Open Shelf tags",
