@@ -502,7 +502,8 @@ def build_combined(templates, rows_in_order, tmpdir, pair=1):
             slotted = [None] * spp
             for slot, row in items:
                 slotted[slot - 1] = row
-            filled[t] = pt._fill_template(templates[t], slotted, tmpdir, f"mix{pi}_{t}")
+            filled[t] = pt._fill_template(templates[t], slotted, tmpdir, f"mix{pi}_{t}",
+                                          size_rows=prows)
 
         # Import each filled sheet once so the writer owns its resources, turn it
         # into a single reusable Form XObject, then drop the temporary page.

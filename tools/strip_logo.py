@@ -46,6 +46,12 @@ LOGO_FIELD = "Image2_af_image"     # the hook templates' image-button wordmark
 # this is wider than the measurement error — the patch only ever covers blank
 # art between the THC and price boxes, well inside the coloured frame.
 MARGIN = 8.0
+# Below the wordmark the slop has to be small: the logo sat about 3pt above the
+# tag's coloured frame, and the first version used MARGIN there too, so its patch
+# cut a white notch out of the bottom border of every preroll tag (a Burton
+# budtender, Dec 2026: "the sale bubble interrupts the border"). Running this
+# tool again replaces an earlier version's patches with the current ones.
+BOTTOM_MARGIN = 1.0
 DPI = 300
 MARKER = b"% smilez-wordmark painted out by tools/strip_logo.py"
 
@@ -64,7 +70,7 @@ def logo_boxes(tpl):
     """White patches to add to the page content."""
     off = sb.LOGO_OFFSETS.get(os.path.basename(tpl))
     if off:                                    # prerolls: the measured box
-        return [(g["THC"][0] + off[0] - MARGIN, g["THC"][1] + off[1] - MARGIN,
+        return [(g["THC"][0] + off[0] - MARGIN, g["THC"][1] + off[1] - BOTTOM_MARGIN,
                  g["THC"][0] + off[2] + MARGIN, g["THC"][1] + off[3] + MARGIN)
                 for g in sb.slot_geometry(tpl).values()]
     # Hook: the whole strip from the THC floor to just past where the strain
@@ -92,9 +98,13 @@ def count(tpl):
     r, g, b = a[:, :, 0], a[:, :, 1], a[:, :, 2]
     ink = (g > 140) & (g < 215) & (r < g - 40) & (b < 250)
     px = 0
+    # Count down to just under where the wordmark sat, not to the THC box floor:
+    # the hybrid frame (blue-green, the wordmark's own colours) rises above it.
+    off = sb.LOGO_OFFSETS.get(os.path.basename(tpl))
     for gm in sb.slot_geometry(tpl).values():
         thc, price, strain = gm["THC"], gm["PRICE"], gm["STRAIN"]
-        r0, r1 = int((792 - (strain[1] + 4)) * s), int((792 - thc[1]) * s)
+        floor = thc[1] + off[1] - 0.5 if off else thc[1]
+        r0, r1 = int((792 - (strain[1] + 4)) * s), int((792 - floor) * s)
         px += int(ink[r0:r1, int(thc[2] * s):int(price[0] * s)].sum())
     return buttons, px
 
@@ -123,15 +133,21 @@ def strip(tpl):
     parts = ([o.get_object().get_data() for o in contents]
              if isinstance(contents, ArrayObject) else [contents.get_data()])
     painted = 0
-    if boxes and not any(MARKER in p for p in parts):
+    if boxes:
         ops = [MARKER, b"q", b"1 1 1 rg"]
         for x0, y0, x1, y1 in boxes:
             ops.append(f"{x0:.2f} {y0:.2f} {x1-x0:.2f} {y1-y0:.2f} re f".encode())
         ops.append(b"Q")
-        stream = DecodedStreamObject()
-        stream.set_data(b"\n".join(parts) + b"\n" + b"\n".join(ops) + b"\n")
-        page[NameObject("/Contents")] = writer._add_object(stream)
-        painted = len(boxes)
+        art = b"\n".join(parts)
+        if MARKER in art:                      # painted before: take that patch out
+            head, tail = art.split(b"\n" + MARKER, 1)
+            art = head + tail.split(b"\nQ\n", 1)[1]
+        new = art + b"\n" + b"\n".join(ops) + b"\n"
+        if new != b"\n".join(parts):
+            stream = DecodedStreamObject()
+            stream.set_data(new)
+            page[NameObject("/Contents")] = writer._add_object(stream)
+            painted = len(boxes)
 
     if dropped or painted:
         with open(tpl, "wb") as f:

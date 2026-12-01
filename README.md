@@ -502,12 +502,21 @@ Three builders, all filling the same nine templates through `pdftk`:
 `sale_badges` draws the badges over the filled page: red for a weekly sale,
 violet for the standing bulk deals that run every week, plus the cut guides.
 
+The 2 × 5 preroll tags (3.5″ and 4″) are laid out by `preroll_layout`, not by
+the boxes baked into their templates: those sit off-centre in the printed frames
+(up to 6pt on hybrid art) and some run into the border. Each tag is placed from
+its own frame (`combine_tags.CELL_CACHE`), one brand, strain and THC/price size
+is chosen per sheet, a strain too long for one line goes on two, the bubble is
+centred on the tag, and a sale's struck-out old price sits small above the new
+one. Hook and split tags don't use it.
+
 The Smilez wordmark is **not** in the templates. It used to be, and covering it
 at fill time could not work on the hook tags — it sat in the same band as the
 strain, so a patch large enough to hide it clipped large strain text and a patch
 small enough to spare the text left a sliver showing. `tools/strip_logo.py`
 removes it from the art instead. Re-export a template from Illustrator and you
-have to run that script again:
+have to run that script again (its first version cut a notch out of every
+preroll tag's bottom border; running it again repaints an older patch):
 
 ```bash
 python tools/strip_logo.py            # rewrite all nine templates in place
