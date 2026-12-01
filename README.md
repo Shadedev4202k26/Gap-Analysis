@@ -509,10 +509,11 @@ violet for the standing bulk deals that run every week, plus the cut guides.
 The 2 × 5 preroll tags (3.5″ and 4″) are laid out by `preroll_layout`, not by
 the boxes baked into their templates: those sit off-centre in the printed frames
 (up to 6pt on hybrid art) and some run into the border. Each tag is placed from
-its own frame (`combine_tags.CELL_CACHE`), one brand, strain and THC/price size
-is chosen per sheet, a strain too long for one line goes on two, the bubble is
-centred on the tag, and a sale's struck-out old price sits small above the new
-one. Hook and split tags don't use it.
+its own frame (`combine_tags.CELL_CACHE`), one brand size and one THC/price size
+is chosen per sheet, a strain too long for one line goes on two at full size, a
+bar in the strain's colour runs under the brand line (as on the hook tags), the
+bubble is centred on the tag, and a sale's struck-out old price sits small above
+the new one. Hook and split tags don't use it.
 
 The Smilez wordmark is **not** in the templates. It used to be, and covering it
 at fill time could not work on the hook tags — it sat in the same band as the

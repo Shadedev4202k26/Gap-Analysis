@@ -25,6 +25,7 @@ easy to read." What she was seeing, and what this module does instead:
   the struck-out old price sits small above it. Beside it (as before) it left
   no room to centre the bubble without shrinking every price on the sheet.
 * THC reads "26%", not "26 %" (Paralucent's % is already wide).
+* A bar in the strain's colour runs under the brand line, as on the hook tags.
 
 Wording never changes: brand, strain, THC number, prices and deal text are the
 same strings as before, only placed and sized differently.
@@ -58,7 +59,12 @@ PAD = 5.0            # text never closer than this to the inside of the frame
 ROW_Y = 17.0         # centre of the THC / bubble / price row, above the bottom
 BRAND_Y = 14.0       # centre of the brand line, below the top
 ROW_TOP = 33.0       # the strain may come down to here (above the bottom) ...
-BRAND_FLOOR = 23.0   # ... and up to here (below the top)
+BRAND_FLOOR = 31.0   # ... and up to here (below the top), clear of the brand bar
+
+# A bar in the strain's colour under the brand line, as on the hook tags (Chad,
+# Dec 2026). Full text width, at the same height on every tag of a sheet.
+BAR = 4.0            # thickness
+BAR_GAP = 4.0        # from the bottom of the brand line's capitals
 
 BRAND_MAX = 22.0     # short brand lines were up to 22.6pt before
 BRAND_SHARED = 15.0  # only brand lines that fit at this size set the sheet's size;
@@ -251,6 +257,8 @@ def slot_layout(template_path, slot, row, p):
     bsize = min(p["brand"], W / _em(brand, tpl)) if brand else p["brand"]
     out["fields"]["brand"] = (text_box(y1 - BRAND_Y, bsize), bsize, 1)
     out["values"]["brand"] = brand
+    bar_top = y1 - BRAND_Y - CAP * p["brand"] / 2 - BAR_GAP
+    out["bar"] = (x0, bar_top - BAR, x1 - x0, BAR)
 
     # strain, centred in the band between the brand line and the bottom row
     strain = row.get("strain", "") or ""
@@ -378,11 +386,16 @@ def _new_field(writer, page, name, rect, size, q):
 
 
 def _finish(template_path, filled, layouts, tmpdir, tag):
-    """Cut guides, bubbles and struck-out old prices over the filled sheet."""
+    """Cut guides, brand bars, bubbles and struck-out old prices over the filled
+    sheet."""
     import io
 
     from reportlab.pdfgen import canvas
 
+    from build_dual import TYPE_COLOR          # the split tags' strain colours
+
+    # one template per strain type, so its name says the colour
+    bar_colour = TYPE_COLOR[os.path.basename(template_path).split("_")[0].lower()]
     reader = PdfReader(filled)
     pg = reader.pages[0]
     pw, ph = float(pg.mediabox[2]), float(pg.mediabox[3])
@@ -390,6 +403,10 @@ def _finish(template_path, filled, layouts, tmpdir, tag):
     c = canvas.Canvas(buf, pagesize=(pw, ph))
     sb.draw_cut_guides(c, combine_tags.tag_cells(template_path), pw, ph)
     for s, lay in layouts.items():
+        if "bar" in lay:
+            bx, by, bw, bh = lay["bar"]
+            c.setFillColorRGB(*bar_colour)
+            c.roundRect(bx, by, bw, bh, bh / 2, fill=1, stroke=0)
         over = lay.get("overlay") or {}
         if "old" in over:
             was, right, base, osz = over["old"]
