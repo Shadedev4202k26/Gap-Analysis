@@ -737,8 +737,37 @@ def sheet_html(page_rows, fmt, mix=False):
 
 
 # ── shelf tags: building the real thing ─────────────────────────────────────
+# The files that decide what a finished sheet looks like: the builders and the
+# art they fill. See _build_version().
+_BUILD_FILES = ("studio.py", "preroll_tags.py", "preroll_layout.py", "combine_tags.py",
+                "sale_badges.py", "build_dual.py", "build_split.py", "deals.py")
+
+
+def _build_version():
+    """A number that changes whenever the code or art behind a sheet does.
+
+    _build_pdf keeps every sheet it builds, and a Streamlit Cloud update swaps in
+    new code without clearing that cache. Keyed on the tag selection alone, a
+    selection built before an update came back looking exactly as it did before:
+    on 2026-12-01 Burton's sheets showed the old notched border and tiny bubbles
+    after the preroll clean-up (#142, #143) was live. Passing this in makes the
+    first request after an update build the sheet afresh.
+    """
+    here = os.path.dirname(os.path.abspath(__file__))
+    names = set(_BUILD_FILES)
+    for f in FORMATS.values():
+        names.update(f["templates"].values())
+    stamps = []
+    for n in names:
+        try:
+            stamps.append(os.path.getmtime(os.path.join(here, n)))
+        except OSError:
+            pass
+    return max(stamps) if stamps else 0.0
+
+
 @st.cache_data(show_spinner=False, max_entries=6)
-def _build_pdf(fmt, mix, rows_json):
+def _build_pdf(fmt, mix, rows_json, version):
     rows = json.loads(rows_json)
     templates = FORMATS[fmt]["templates"]
     with tempfile.TemporaryDirectory() as td:
@@ -1428,7 +1457,7 @@ def _step3(ctx):
     try:
         with st.spinner(f"Building {tags_on(len(chosen), mix)} "
                         f"{'split ' if mix == SPLIT else ''}{FORMATS[fmt]['label'].lower()}s…"):
-            pdf = _build_pdf(fmt, mix, payload)
+            pdf = _build_pdf(fmt, mix, payload, _build_version())
             thumbs = _thumbs(pdf)
     except FileNotFoundError as e:
         st.error(f"A tool the tag builder needs is missing: {e}. See packages.txt.")
