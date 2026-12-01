@@ -422,9 +422,11 @@ TICK = 14.0                # how far a crop tick reaches into the margin
 def _guide_ops(dest, pw, ph, framed=False):
     """Cut-guide drawing ops for a composited sheet.
 
-    `framed` templates (coloured tag borders) get margin ticks only, so nothing
-    is drawn across the artwork; unframed ones (hook tags) also get dashed lines
-    along every cell boundary, including the top edge of the first row.
+    Both kinds get margin ticks and dashed lines along every cell boundary,
+    including the top edge of the first row. Unframed sheets (hook tags) use the
+    fine grey line they always had. `framed` sheets (coloured tag borders) have
+    no other guides on a mixed sheet, so they get the same dashed line a
+    single-colour sheet gets from sale_badges, drawn here at the true tag edges.
     """
     xs = sorted({round(c[0], 2) for c in dest.values()} |
                 {round(c[2], 2) for c in dest.values()})
@@ -444,7 +446,15 @@ def _guide_ops(dest, pw, ph, framed=False):
     for y in ys:
         out.append(f"{x0:.2f} {y:.2f} m {max(0, x0 - TICK):.2f} {y:.2f} l S")
         out.append(f"{x1:.2f} {y:.2f} m {min(pw, x1 + TICK):.2f} {y:.2f} l S")
-    if not framed:
+    if framed:
+        import sale_badges as sb
+        out.append(f"{sb.GUIDE[0]} {sb.GUIDE[1]} {sb.GUIDE[2]} RG {sb.GUIDE_WIDTH} w")
+        out.append(f"[{sb.GUIDE_DASH[0]} {sb.GUIDE_DASH[1]}] 0 d")
+        for y in ys:                                # dashed across the whole page
+            out.append(f"0 {y:.2f} m {pw:.2f} {y:.2f} l S")
+        for x in xs:
+            out.append(f"{x:.2f} 0 m {x:.2f} {ph:.2f} l S")
+    else:
         out.append("[3 3] 0 d")                     # dashed across the sheet
         for y in ys:
             out.append(f"{x0:.2f} {y:.2f} m {x1:.2f} {y:.2f} l S")
@@ -488,6 +498,9 @@ def build_combined(templates, rows_in_order, tmpdir, pair=1):
     pw = float(PdfReader(templates[ref]).pages[0].mediabox[2])
     ph = float(PdfReader(templates[ref]).pages[0].mediabox[3])
     dest = uniform_grid(cells[ref], pw, ph)
+    # Sheets with a printed colour frame (the prerolls) are built tag by tag
+    # with no whole sheet under them; see the note below.
+    framed = bool(art_cells(templates[ref]))
 
     writer = PdfWriter()
     pages = [rows_in_order[i:i + spp] for i in range(0, len(rows_in_order), spp)]
@@ -503,7 +516,7 @@ def build_combined(templates, rows_in_order, tmpdir, pair=1):
             for slot, row in items:
                 slotted[slot - 1] = row
             filled[t] = pt._fill_template(templates[t], slotted, tmpdir, f"mix{pi}_{t}",
-                                          size_rows=prows)
+                                          size_rows=prows, guides=not framed)
 
         # Import each filled sheet once so the writer owns its resources, turn it
         # into a single reusable Form XObject, then drop the temporary page.
@@ -533,10 +546,19 @@ def build_combined(templates, rows_in_order, tmpdir, pair=1):
         # of their destination cells.
         # Each tag is clipped to its own cell, so anything OUTSIDE the cells —
         # the cut guides in the gutters and page margins — would never be drawn.
-        # Lay one whole sheet down first as a base layer; every tag is then
-        # painted over it, so the guides run right across the finished page.
+        # Unframed sheets (hook tags) lay one whole sheet down first as a base
+        # layer; every tag is then painted over it, so the guides run right
+        # across the finished page.
+        # Framed sheets must not: the first colour's sheet has its own printed
+        # border a few points off from where the tags land (hybrid art sits ~6pt
+        # left of the others'), so it showed as a second border line down the
+        # left and along the top of every mixed sheet, and as a strip of the
+        # wrong colour around a tag of another colour. Their cut lines are drawn
+        # below at the real tag edges instead (and the filled sheets carry none
+        # of their own: guides=False above, or they'd land inside the tags).
         ops = []
-        ops.append("q /ZT0 Do Q")
+        if not framed:
+            ops.append("q /ZT0 Do Q")
 
         for n, t in enumerate(by_type):
             groups = {}
@@ -567,7 +589,7 @@ def build_combined(templates, rows_in_order, tmpdir, pair=1):
         # first row — so draw crisp ones at every cell boundary. Templates whose
         # tags have a printed colour frame already show their own edge, so those
         # only get tick marks out in the page margins.
-        ops.append(_guide_ops(dest, pw, ph, framed=bool(art_cells(templates[ref]))))
+        ops.append(_guide_ops(dest, pw, ph, framed=framed))
 
         out_page = PageObject.create_blank_page(width=pw, height=ph)
         writer.add_page(out_page)
