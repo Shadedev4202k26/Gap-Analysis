@@ -131,8 +131,10 @@ handoff (#17, 2026-10-22):
   `balance_report.py`:
   - left out to start: bulk deli flower, accessories, apparel, promo,
     vaporizer batteries, retired SKUs, the Red/White/Blue tiers, Secret Stash
-    (and its infused flower), Outdoor Flower, -Infused Flower, -Infused Shake.
-    Plain "Shake" is still checked.
+    (and its infused flower), Outdoor Flower, -Infused Flower, -Infused Shake,
+    and plain "Shake" (2026-12-02: Wayne's "Tier 2 | Shake" was on its list; it also
+    drops shake packs filed as prepacked flower, found by "shake" after the second
+    "|", so a strain named "Strawberry Shake" stays). Staff can still tick Shake back.
   - every store compares Sales Floor + Vault; Wayne also Curbside Room +
     Upstairs Vault.
   - a minimum-stock slider (all rooms together): Wayne starts at 20, others at

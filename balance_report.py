@@ -7,6 +7,7 @@ too long to work in a shift, so on 2026-11-06 it was dropped: the page only
 reports zeros. A zero in a storage room (Vault, Upstairs Vault) is normal and
 never listed; a zero on the Sales Floor (or Wayne's Curbside Room) is.
 """
+import re
 from io import BytesIO
 
 import pandas as pd
@@ -24,7 +25,14 @@ import aging
 SKIP = {"accessories", "apparel", "vaporizer batteries", "promotional", "retired skus",
         "red tier", "white tier", "blue tier", "secret stash",
         "secret stash infused flower", "outdoor flower", "infused flower",
-        "infused shake"}
+        "infused shake", "shake"}
+# Shake is weighed out like bulk, so it is never balanced between rooms (Wayne's
+# "Tier 2 | Hybrid Shake" showed up on its list). Besides the Shake categories,
+# shake is also filed as prepacked flower ("Shake It Off | Air Headz | 70G Shake Bag",
+# "Goodlyfe Farms | Macaroon | 28G Ready to Roll Shake"): picking the Shake category
+# leaves those out too. Only the size part of a name counts, after the second "|":
+# a strain called "Strawberry Shake" is a real product and stays.
+SHAKE_WORD = re.compile(r"\bshake\b", re.I)
 # Bulk deli flower ("BULK | brand | strain") isn't a Dutchie category, so it is
 # offered as one: it's weighed out, not moved by the unit.
 BULK_OPTION = "Bulk flower (BULK | …)"
@@ -59,10 +67,19 @@ def default_skip(options):
     return [c for c in options if c == BULK_OPTION or c.strip().lstrip("-").strip().lower() in SKIP]
 
 
+def is_shake_pack(name):
+    """A shake sold in a pack: "Brand | Strain | 70G Shake Bag". The strain part is
+    not looked at, so a strain named Shake isn't taken for it."""
+    parts = str(name).split("|")
+    return len(parts) >= 3 and any(SHAKE_WORD.search(p) for p in parts[2:])
+
+
 def leave_out(df, skip):
     """df without the products in `skip` (categories, and BULK_OPTION for bulk)."""
     if BULK_OPTION in skip:
         df = df[~df["Product"].map(aging.is_bulk)]
+    if any(str(c).strip().lstrip("-").strip().lower() == "shake" for c in skip):
+        df = df[~df["Product"].map(is_shake_pack)]
     if "Category" in df.columns and skip:
         df = df[~df["Category"].astype(str).isin(skip)]
     return df
