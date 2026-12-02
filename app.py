@@ -1401,7 +1401,7 @@ def deal_controls(key):
         updates_only = False
         if prev:
             updates_only = st.toggle(
-                f"Only what changed since {deal_store.week_label(others[0]['week'])}",
+                "This Week's Price Changes",
                 value=False, key=f"{key}_dealdiff",
                 help="Print only the tags whose deal is new, different, or has "
                      "ended since that week — the ones on the shelf that are now "

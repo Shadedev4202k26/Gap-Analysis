@@ -24,6 +24,25 @@ STORE_TZ = ZoneInfo("America/Detroit")
 
 UPDATES = [
     {
+        "id": "price-changes-button",
+        "until": dt.date(2026, 12, 21),
+        "title": "Shelf tags: This Week's Price Changes",
+        "body": ("Thanks to Burton for the suggestion. The changeover is now one button at the "
+                 "top of **Shelf tags**. It reprints only the tags whose deal or price "
+                 "changed, so the rest keep the tags already on the shelf."),
+        "points": [
+            "**The button turns green and says Ready to print** as soon as the new deals "
+            "sheet is in",
+            "**Print a few days early**: when next week's sheet is in, the button uses it. "
+            "Print the tags ahead and hang them on Monday",
+            "**Every changed tag is already ticked**: check the list, then Review & print",
+            "**An ended deal gets a new tag with no bubble**, so the old one can come down",
+            "**It was called \"Only what changed\"**; it is now **This Week's Price Changes**",
+        ],
+        "page": "studio",
+        "page_label": "Open Shelf tags",
+    },
+    {
         "id": "transfers-remove-save",
         "until": dt.date(2026, 12, 15),
         "title": "Transfers: remove a wrong scan, and save manifests for later",
@@ -133,7 +152,7 @@ UPDATES = [
             "**Out front or vault only** is on every match, so you grab it fast",
             "**Hook tags print this week's deals by themselves**: the sheet arrives from Smilez "
             "Reports and stock comes live from Dutchie, no exports",
-            "**Only what changed** reprints just the tags whose deal changed, so the wall stays right",
+            "**This Week's Price Changes** reprints just the tags whose deal or price changed, so the wall stays right",
             "**Custom tags** take a sale price or your own bubble (BOGO, 2/$30) for anything off the sheet",
         ],
         "note": ("Feel and flavor words are what customers commonly report. Never promise "
