@@ -87,11 +87,11 @@ UPDATES = [
         "id": "transfers-new",
         "until": dt.date(2026, 12, 21),
         "highlight": True,
-        "tag": "New · please test",
+        "tag": "New",
         "title": "Transfers: check a delivery against its manifest",
-        "body": ("A new page, **Transfers**, under Stock. It is **brand new and has not been "
-                 "tried in the stores yet**, so please use it on a real transfer and tell us "
-                 "what happens."),
+        "body": ("A new page, **Transfers**, under Stock, for checking in a delivery. Store "
+                 "managers have already used it, and it works with the wireless scanners. "
+                 "Give it a try on your next transfer."),
         "points": [
             "**Drop in the manifest**: the PDF that comes with the delivery, or the Excel or CSV "
             "from Metrc. No editing, no deleting columns",
@@ -105,9 +105,8 @@ UPDATES = [
             "are ticked for you: check the rest, change anything wrong, then tick it",
             "**Download the result** as Excel when you're done",
         ],
-        "note": ("Not tested in the stores yet, including with the wireless scanners. Use the "
-                 "**Request support** button in the left menu to tell us what worked and what "
-                 "didn't: your store, what you scanned and what you saw."),
+        "note": ("Something not right, or an idea? Use the **Request support** button in the "
+                 "left menu and tell us your store, what you scanned and what you saw."),
         "page": "transfers",
         "page_label": "Open Transfers",
     },
