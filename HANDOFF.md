@@ -1,11 +1,108 @@
-# Where this is up to — 2026-11-23
+# Where this is up to — 2026-11-25
 
 `README.md` covers setup (macOS and Windows) and how the app works. This is the
 state of play. The live app is `main` at https://ziggyz.streamlit.app.
 
+## START HERE: Strain Sniffer lookups keep missing (open, 2026-11-25)
+
+**The problem.** Looking up "Toad Fucker" (brand Pressure Pack) in Strain Sniffer
+showed a profile saying lineage "Unknown strain, please check Google" with generic
+terpenes and "Strain type check: Not checked (Google search unavailable)", while
+Google's own AI overview knew it (Hybrid, Pressure Pack x Dope Department, THC
+~27-28%). Chad: "It is embarrassing when Ziggy doesn't find something but Google
+does." Dutchie itself has type and THC but not the things people want to hear,
+chiefly **lineage** (and effects, flavor).
+
+**Chad's constraints.** It must work **inside the app** (no "search Google" link),
+**perfectly**, and it must be **free**: the Gemini key is his own money, so paid
+Gemini billing is **not an option** (decided 2026-11-25).
+
+**Root cause (verified).** The lookup (`app.lookup_strain`) tries Gemini with live
+Google Search on `GEMINI_MODEL` (secret, currently `gemini-3.5-flash`), then on
+`gemini-2.5-flash`, then Gemini without search, then Groq's offline guess. Google
+answers 429 with quota `GenerateRequestsPerDayPerProjectPerModel-FreeTier` and
+`retryDelay` about 37,000 s: the free plan's **daily request cap per model** is
+used up. Only `gemini-2.5-flash` had any free quota; `gemini-3.5-flash`, 3.6-3.8,
+3.1/3.5-flash-lite, `gemini-3-flash-preview` and `gemini-flash-latest` all return
+429 at once, `gemini-2.5-flash-lite` is gone (404). With every Gemini call refused,
+Groq's guess is what shows. The 7-day memory (`_strain_memory`) is
+`st.cache_resource`: **process-local, wiped by every restart and deploy**. My own
+testing on 2026-11-25 used some of that day's free calls.
+
+**Ruled out.** Groq's built-in `browser_search` tool on `openai/gpt-oss-120b`: 26
+tool steps, 29 s, found nothing for Toad Fucker. Other Gemini models (above).
+Paid Gemini (money).
+
+**Real demand** (`ziggy_usage`, tool "Strain Sniffer", action "used", detail
+"Searched ..."; 2026-11-09 to 11-25): 270 typed searches, **173 distinct strains**,
+56 searched more than once; about 17 per active day, but 51 on 11-24 and 45 on
+11-25 (4 of those mine); by store Burton 128, Wayne 47, Reading 45, Allegan 29.
+So roughly 10 *new* strains a day, with spikes: a persistent cache plus one free
+search per new strain is close to fitting inside the free cap, but not safely.
+
+**Plan (nothing below is built; ideas are unverified).** Layer it so a miss is
+rare and a failure is honest:
+1. **Remember every good lookup in Supabase**, shared by all stores, with no
+   expiry for lineage (months for the rest). New table (README style; Chad runs
+   the SQL in the **Ziggybot** project). A strain is then searched once, ever,
+   and survives restarts. Also stop the daily waste: skip a model that returned
+   429 for the rest of the day, and put `gemini-2.5-flash` first.
+2. **Our own data first for strains we carry:** Dutchie's type and THC, and the
+   lab terpene library (`terp_match.lab_library`, from Dutchie lab results via
+   Smilez Reports). The Toad Fucker card showed AI-generic terpenes although we
+   stock it. Only lineage / effects / flavor need a source.
+3. **A free offline strain dataset for lineage** (open cannabis strain datasets;
+   check licence and how many Michigan brand names it covers). Instant, no quota.
+4. **A free search layer behind Gemini**: a search API with a free tier (Tavily,
+   Brave, Serper, or Google's Programmable Search JSON API, which gave 100 free
+   queries a day but may be closed to new customers: verify all limits before
+   relying on them) feeding Groq (free) to write the profile as JSON. Needs a
+   free account and key from Chad.
+5. **UI honesty** (started, see below): never show a made-up "Unknown strain"
+   profile; say why, and keep Dutchie's numbers on top.
+6. Size the cache first: pre-fill it from the 173 strains already searched, and
+   from the strains in stock, slowly, inside the free cap.
+
+**Plan step 1 is written (2026-11-25, uncommitted, not yet run against Supabase).**
+`strain_cache.py` saves each good lookup to a new table `strain_lookups` (SQL in
+README → "Strain memory"; **Chad must run it in the Ziggybot SQL editor** before
+it does anything; without it lookups behave as before). `app.lookup_strain` now
+reads that memory before any search, tries `gemini-2.5-flash` first, and skips a
+model that answered 429 for the rest of the (Pacific) day. Checked with a fake
+database and a compile only; the live path needs the table, then one real lookup
+twice (second should be instant and cost no quota). Steps 2-6 are still open.
+**Update (2026-12-02):** Chad ran the SQL; the table accepts writes (checked with a refused-write
+probe, no rows left). `tools/prefill_strains.py` (step 6) looks up strains ahead of time for Secret
+Stash, Blue tier and prepacked flower at $25+ (shake bags left out): 410 brand + strain pairs,
+widest-sold first. Plain run lists them; `--run N` searches N and saves the good ones, stopping at
+the first 429. **It has never fetched a profile.** On 12-01 and again 12-02 (hours after the Pacific
+midnight reset) `gemini-2.5-flash` with Google Search answered 429 with no quota detail, while the
+same model without search answered 200. So the *search* allowance on this key is used up or tiny;
+Chad can check usage at https://ai.dev/rate-limit. If search is capped at a handful a day, a
+410-strain pre-fill can't work on the free plan: go to plan steps 2-4 instead (own Dutchie/lab data,
+free offline strain dataset, free search API feeding Groq). The saved-lookup code in this branch is
+still worth having: it stops wasted calls and keeps every good result.
+
+**State of the work.** Uncommitted on branch `strain-search-unavailable`: in
+`app._strain_result`, when every lookup fails or the offline guess is "Unknown
+strain", the made-up profile is hidden and a warning says Google's allowance is
+used up (it refills daily) or that Google couldn't be reached; Dutchie's in-stock
+line stays on top. The Google link buttons were tried and **removed on Chad's
+instruction**. Not yet tested on the failure path in the browser (the free quota
+kept coming back for a moment, then going again). `stash@{0}` holds earlier edits
+(a What's new entry that no longer says Transfers is untested, plus handoff
+lines); restore with `git stash pop` on a branch cut from `main`.
+
+**Other things waiting (not strain):** the manager's re-test of the Transfers
+half-tag fix (#119; they need Ctrl+F5 on the ThinkPad); Jacob's case rules; Metrc
+view-only access; on 2026-11-27 check the Supabase Usage page is under 1 GB (it
+appears to be a billing-cycle average, see "Things that cost time"); end of
+December re-run the storage query.
+
 ## Everything is merged
 
-Every PR up to #109 is in `main`; nothing is open. (Numbers 78, 79, 81–83 are
+Every PR up to #119 is in `main`; nothing is open (except the work above, which is
+local). The list below runs up to #109. (Numbers 78, 79, 81–83 are
 the morning GitHub issues Power Automate opens, not PRs.) Since the last
 handoff (#17, 2026-10-22):
 

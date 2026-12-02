@@ -63,6 +63,7 @@ import shell
 import studio
 import live_stock
 import stock_filter
+import strain_cache
 from types import SimpleNamespace
 import support
 import transfer_names
@@ -99,7 +100,7 @@ def _fresh_local_modules():
     import importlib
     import sys
     for name in ("live_stock", "stock_filter", "aging", "deals", "deal_store", "sale_badges", "preroll_layout", "preroll_tags", "combine_tags",
-                 "build_dual", "build_split", "break_store", "naming", "manifest_store", "scan_store", "transfer_names", "transfer_scan", "support", "shell", "ziggy", "whats_new", "usage", "studio",
+                 "build_dual", "build_split", "break_store", "naming", "manifest_store", "scan_store", "strain_cache", "transfer_names", "transfer_scan", "support", "shell", "ziggy", "whats_new", "usage", "studio",
                  "terp_match", "crossword_data", "crossword_gen", "hangman_data"):
         mod = sys.modules.get(name)
         path = getattr(mod, "__file__", None)
@@ -287,6 +288,14 @@ GEMINI_BACKUP = "gemini-2.5-flash"
 
 
 @st.cache_resource
+def _models_spent():
+    """{model: day} for each Gemini model whose free daily allowance came back
+    exhausted (429): it is not asked again that day, since every refused call
+    still counts against the project."""
+    return {}
+
+
+@st.cache_resource
 def _strain_memory():
     """Good live lookups, shared by every store for a week: the same strain is
     looked up again and again, and each search uses up Google's quota."""
@@ -303,18 +312,35 @@ def lookup_strain(strain, brand, gem_key, gmodel, groq_key):
     hit = mem.get(key)
     if hit and time.time() - hit[0] < 7 * 86400:
         return hit[1], "grounded", ""
+    saved = strain_cache.load(init_supabase(), strain, brand)     # survives restarts, all stores
+    if saved:
+        mem[key] = (time.time(), saved)
+        return saved, "grounded", ""
     problems = []
     if gem_key:
-        for m in dict.fromkeys([gmodel or GEMINI_BACKUP, GEMINI_BACKUP]):
+        from zoneinfo import ZoneInfo
+        today = datetime.now(ZoneInfo("America/Los_Angeles")).date()   # Google resets at midnight Pacific
+        spent = _models_spent()
+        # gemini-2.5-flash first: it is the one model that still has a free allowance.
+        for m in dict.fromkeys([GEMINI_BACKUP, gmodel or GEMINI_BACKUP]):
+            if spent.get(m) == today:
+                problems.append(f"{m}: skipped, its free quota ran out earlier today (429)")
+                continue
             g = generate_strain_profile_grounded(gem_key, strain, m, use_search=True, brand=brand)
             if "error" not in g:
                 mem[key] = (time.time(), g)
+                strain_cache.save(init_supabase(), strain, brand, g)
                 return g, "grounded", ""
+            if "HTTP 429" in g["error"]:
+                spent[m] = today
             problems.append(g["error"])
-        g = generate_strain_profile_grounded(gem_key, strain, GEMINI_BACKUP, use_search=False, brand=brand)
-        if "error" not in g:
-            return g, "gemini", "\n".join(problems)
-        problems.append(g["error"])
+        if spent.get(GEMINI_BACKUP) != today:        # same allowance: don't spend a refused call
+            g = generate_strain_profile_grounded(gem_key, strain, GEMINI_BACKUP, use_search=False, brand=brand)
+            if "error" not in g:
+                return g, "gemini", "\n".join(problems)
+            if "HTTP 429" in g["error"]:
+                spent[GEMINI_BACKUP] = today
+            problems.append(g["error"])
     return generate_strain_profile(groq_key, strain, brand), "groq", "\n".join(problems)
 
 
@@ -913,10 +939,21 @@ def _strain_result():
                 f'🏷️ In stock at {_e(here)}: from Dutchie, use these numbers</div>'
                 f'<div class="attr-val" style="margin-top:6px">{rows}</div></div>',
                 unsafe_allow_html=True)
-        if "error" in data:
-            st.error(f"Couldn't look up {label} right now. Try again in a minute.")
-            with st.expander("What went wrong?"):
-                st.code((gerr + "\n" + data["error"]).strip())
+        quota = "429" in (gerr or "") or "quota" in (gerr or "").lower()
+        # The offline guess for a strain it has never heard of reads "Unknown strain, please
+        # check Google" over made-up terpenes: worse than nothing, so it is not shown.
+        guess_unknown = (mode == "groq" and "error" not in data and (
+            "unknown strain" in str(data.get("lineage", "")).lower()
+            or not str(data.get("classification", "")).strip()))
+        if "error" in data or guess_unknown:
+            why = ("Google's search allowance for Ziggy is used up for now (it refills daily), so "
+                   if quota else "Ziggy couldn't reach Google just now, so ")
+            st.warning(f"{why}it can't look up **{label}** right now. "
+                       + ("The Dutchie numbers above are the ones to use. " if ours else "")
+                       + "Try again later.")
+            if gerr or "error" in data:
+                with st.expander("What went wrong?"):
+                    st.code(((gerr or "") + "\n" + str(data.get("error", ""))).strip())
         else:
             clf  = str(data.get('classification', 'HYBRID')).upper()
             if len(clf) > 26:            # a sentence: the badge keeps just the type
