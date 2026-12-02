@@ -117,10 +117,12 @@ handoff (#17, 2026-10-22):
   standing bulk deal, so shake products never get a bulk bubble (≈40–45 at
   Quincy and Burton). Chad hasn't said yet whether Shake should get BUY 5 /
   15% OFF like flower (`deals.BULK_DEALS`).
-- **Transfers has never been tried at a store with a real scanner.** Run
-  one real transfer (Jacob or a manager), then write its What's new entry.
-  Scanners that send no Enter, or send stored scans in a burst, are handled
-  (see "Things that cost time"); worth confirming with the real device.
+- **Transfers is in use** (2026-11-24): a wireless scanner paired to a PC works
+  with it and the managers like it. Its What's new entry no longer says
+  "untested" (it retires on 2026-12-21). Not yet seen in a store: a scanner that
+  sends no Enter, or sends stored scans later (see "Things that cost time"), and
+  the Dutchie names tab used on a real new product: ask managers which names it
+  gets wrong.
 - **Jacob's case rules.** His check-in sheet shows "25 (1 Case)" / "64 (2
   Cases)" and a Curb / Sales split per product. The names tab shows only
   Metrc's quantity; case sizes need his rules before they can be built.
@@ -234,11 +236,12 @@ wrong:
   open count shows on the Settings link and on Settings → Feedback (cached two
   minutes; adding or finishing a request clears it). An email or push per
   request still needs a sending service (none is set up).
-- **Scanner trial.** A browser can't see a connected scanner; most act as a
-  keyboard. No Enter, Tab instead of Enter, and fast bursts of stored scans
-  are handled and were tested with real key presses, but not with a real
-  scanner. A scanner in a different "mode" (serial / POS rather than keyboard)
-  would not type into the page at all.
+- **Other scanners.** A browser can't see a connected scanner; most act as a
+  keyboard. A wireless scanner paired to a PC is confirmed working. No Enter,
+  Tab instead of Enter, and fast bursts of stored scans are handled and were
+  tested with real key presses, but not with those scanner settings. A scanner
+  in a different "mode" (serial / POS rather than keyboard) would not type into
+  the page at all.
 - **Case counts and the Curb / Sales split** on the Dutchie names tab (needs
   Jacob's rules, above).
 - **A draft flag for a stored week.** A sheet still being written becomes the
