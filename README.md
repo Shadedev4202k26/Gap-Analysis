@@ -507,6 +507,53 @@ Rows are package tags, product names and the sending company's name (as printed 
 manifest): nothing about people. Check it works: `python tools/check_transfers.py`
 covers the rules without a database.
 
+## Strain memory
+
+**Strain Sniffer** saves every good live lookup (`strain_cache.py`), so a strain is
+searched on Google once and then read back for every store, and survives app
+restarts and deploys (the old memory lived inside the running app and was wiped by
+each one). Google's free plan allows only a small number of searches a day, so this
+is what keeps the allowance for strains nobody has looked up yet. A saved profile is
+used for 180 days; profiles that found nothing ("Unknown strain") are never saved.
+The app's key can add and update a row but never delete one.
+
+Without the table below nothing breaks: lookups work as before. Run in the Supabase
+**SQL Editor** of the **Ziggybot** project (safe to run again):
+
+```sql
+create table if not exists public.strain_lookups (
+    lookup_key text primary key check (length(lookup_key) between 1 and 200),
+    strain     text not null default '' check (length(strain) <= 100),
+    brand      text not null default '' check (length(brand) <= 100),
+    profile    jsonb not null,
+    updated_at timestamptz not null default now()
+);
+
+-- Save and update a profile; never delete one.
+grant usage on schema public to anon, authenticated;
+revoke all on public.strain_lookups from anon, authenticated;
+grant select, insert, update on public.strain_lookups to anon, authenticated;
+
+alter table public.strain_lookups enable row level security;
+
+drop policy if exists "lookups read"   on public.strain_lookups;
+drop policy if exists "lookups insert" on public.strain_lookups;
+drop policy if exists "lookups update" on public.strain_lookups;
+
+create policy "lookups read"   on public.strain_lookups
+    for select to anon, authenticated using (true);
+create policy "lookups insert" on public.strain_lookups
+    for insert to anon, authenticated with check (true);
+create policy "lookups update" on public.strain_lookups
+    for update to anon, authenticated using (true) with check (true);
+```
+
+The app's key is public, so these rows are strain and brand names and their public
+profiles: nothing about people.
+
+Also, a Gemini model that answers "quota used up" (429) is not asked again until
+Google's daily reset (midnight Pacific), and `gemini-2.5-flash` is tried first.
+
 ## Usage
 
 **Settings → Usage by store** shows which stores use which tools: a heat map of
