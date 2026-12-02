@@ -285,7 +285,7 @@ def _week_panel(ctx):
                  on_change=_pick_week, args=(labels,))
         slots = f"{min(len(ctx['weeks']), deal_store.KEEP)} of {deal_store.KEEP} week slots used"
         extra = ("" if len(ctx["weeks"]) >= 2 else
-                 " — a second week unlocks “only what changed”.")
+                 " — a second week unlocks “This Week's Price Changes”.")
         st.caption(slots + extra)
     else:
         st.caption("No week loaded yet. Drop this week's deals sheet below.")
@@ -520,7 +520,7 @@ def render_home():
             botw = sum(1 for d in ctx["deals"] if getattr(d, "kind", "") == "botw")
             n_weeks = min(len(ctx["weeks"]), deal_store.KEEP)
             note = ("" if n_weeks >= 2 else
-                    '<div class="zb-note">Only one week is stored, so “only what changed” '
+                    '<div class="zb-note">Only one week is stored, so “This Week\'s Price Changes” '
                     'is unavailable. Load last week\'s sheet from the Week menu to compare.</div>')
             st.markdown(
                 f'<div class="zb-stats"><div class="zb-stats-h">This week\'s deals'
@@ -938,8 +938,8 @@ def _bubbles_warning():
                    "weekly sale, no bulk deal (BUY 5 / BUY 10G), no deli shelf. Switch "
                    "**Sale bubbles** back on unless that's what you want.",
                    icon=":material/warning:")
-CHANGED_HELP = ("Show only the tags whose deal is new, different or ended — the ones "
-                "on the shelf that are now wrong.")
+CHANGED_HELP = ("Show only the tags whose deal or price is new, different or ended — the "
+                "ones on the shelf that are now wrong. Every other tag keeps the one it has.")
 
 
 def _step2_options(ctx, changed):
@@ -962,14 +962,86 @@ def _step2_options(ctx, changed):
             on = ss["zb_changed_view"]
             ss["zb_filter"] = "Changed" if on else "All"
             ss["zb_changed_only"] = on
-        o3.toggle("Only what changed", key="zb_changed_view", on_change=flip,
+        o3.toggle("This Week's Price Changes", key="zb_changed_view", on_change=flip,
                   help=f"Since {deal_store.week_label(ctx['prev_week'])}. {CHANGED_HELP}")
+
+
+def _changes_state(ctx):
+    """What the Price Changes button can do: (state, newest week, the week before it).
+
+    The newest stored week is the one to change over to: next week's sheet as soon as
+    it is in (so tags can be printed a few days early), this week's otherwise.
+    state: none (no sheet), old (the newest has ended), single (nothing to compare
+    with) or ready.
+    """
+    weeks = ctx["weeks"]
+    if not weeks:
+        return "none", None, None
+    target = weeks[0]["week"]
+    if target + dt.timedelta(days=6) < dt.date.today():
+        return "old", target, None
+    older = [w["week"] for w in weeks if w["week"] < target]
+    if not older:
+        return "single", target, None
+    return "ready", target, max(older)
+
+
+def _print_changes(ctx, target):
+    """One press: that week, sale bubbles on, only the tags that changed, all ticked."""
+    ss = st.session_state
+    _bubbles_on()
+    ss.update(zb_week=target, zb_changed_only=True, zb_filter="Changed")
+    if live_stock.latest(_deps["init_db"](), ctx["store"]):
+        ss.update(zb_src="live", zb_preselect_changed=True)
+        _live(ctx)
+        _go(2)
+    st.rerun()                 # no live stock: the page asks for the inventory CSV
+
+
+def _price_changes_card(ctx):
+    """The changeover button at the top of Shelf tags: green once the deals sheet is in."""
+    ss = st.session_state
+    state, target, prev = _changes_state(ctx)
+    ready = state == "ready"
+    label = deal_store.week_label(target) if target else ""
+    if ready:
+        early = target > dt.date.today()
+        has_live = bool(live_stock.latest(_deps["init_db"](), ctx["store"]))
+        text = (f"<b>{esc(label)}</b> deals are in"
+                + (f", starting {target:%A}. Print them now and hang them on {target:%A}."
+                   if early else ".")
+                + f" Prints the tags whose deal or price changed since "
+                  f"{esc(deal_store.week_label(prev))}, as <b>"
+                  f"{esc(FORMATS[ss.get('zb_fmt', 'hook')]['label'])}</b> (change the format below).")
+        if not has_live:
+            text += (f" There is no live stock for {esc(ctx['store'] or 'this store')} yet, so "
+                     "you will drop in the inventory CSV next.")
+    elif state == "single":
+        text = ("Only one week is stored, so Ziggy can't tell what changed. Load last week's "
+                "sheet from the Week menu.")
+    elif state == "old":
+        text = (f"The newest deals sheet ({esc(label)}) has ended. This button turns green "
+                "when the new deals sheet is in.")
+    else:
+        text = "No deals sheet is loaded yet. This button turns green when it is."
+    with st.container(key="zbchange_ready" if ready else "zbchange_wait"):
+        left, right = st.columns([3, 1.3], vertical_alignment="center", gap="large")
+        with left:
+            st.markdown(f'<div class="zb-h2" style="margin-top:0">This Week\'s Price Changes</div>'
+                        f'<div class="zb-sub">{text}</div>', unsafe_allow_html=True)
+        with right:
+            if st.button("Ready to print" if ready else "Waiting for the deals sheet",
+                         key="zb_changes_go", type="primary", disabled=not ready,
+                         icon=":material/print:" if ready else ":material/hourglass_empty:",
+                         width="stretch"):
+                _print_changes(ctx, target)
 
 
 def _step1(ctx):
     ss = st.session_state
     fmt = ss.setdefault("zb_fmt", "hook")
     src = ss.setdefault("zb_src", default_source(ctx))
+    _price_changes_card(ctx)
 
     st.markdown('<div class="zb-h2">What are you printing?</div>', unsafe_allow_html=True)
     split = _mix() == SPLIT
@@ -1021,8 +1093,8 @@ def _step1(ctx):
     _setting(o2, "zb_bubbles", True, "Sale bubbles", BUBBLES_HELP)
     if ctx["prev"] is not None:
         _setting(o3, "zb_changed_only", False,
-                 f"Only what changed since {deal_store.week_label(ctx['prev_week'])}",
-                 CHANGED_HELP)
+                 "This Week's Price Changes",
+                 f"Compared with {deal_store.week_label(ctx['prev_week'])}. {CHANGED_HELP}")
     _bubbles_warning()
 
     ready = True
@@ -1069,6 +1141,7 @@ def _step1(ctx):
 
 
 FILTERS = ["All", "On sale", "Changed", "Outdoor", "Selected"]
+PILL_NAMES = {"Changed": "Price changes"}      # what the pill says; "Changed" stays its key
 
 
 @st.fragment
@@ -1079,9 +1152,18 @@ def _step2(ctx):
         return _step2_hand(ctx)
     rows = _decorated(fmt, ctx)
     sel, edits = ss.setdefault("zb_sel", {}), ss.setdefault("zb_edit", {})
+    if ss.pop("zb_preselect_changed", False):       # came from the Price Changes button
+        sel.clear()
+        sel.update({r["rid"]: 1 for r in rows if r["_changed"]})
+        ss["zb_grid_v"] = ss.get("zb_grid_v", 0) + 1
 
     left, right = st.columns([13, 10], gap="large")
     with left:
+        if ss.get("zb_changed_only") and ctx["prev"] is not None and ctx["week"] \
+                and not any(r["_changed"] for r in rows):
+            st.success(f"**No tags change at {ctx['store']}** in "
+                       f"{deal_store.week_label(ctx['week'])} compared with "
+                       f"{deal_store.week_label(ctx['prev_week'])}. Nothing to reprint.")
         _step2_options(ctx, ctx["prev"] is not None and any(r["_changed"] for r in rows))
         # Search (any words, any order), Category and Brand: stock_filter, the
         # same bar as Inventory balance and Aging stock.
@@ -1108,7 +1190,7 @@ def _step2(ctx):
         if ss.get("zb_filter") not in shown:
             ss["zb_filter"] = "All"
         st.segmented_control("Filter", shown, key="zb_filter", label_visibility="collapsed",
-                             format_func=lambda f: f"{f}  {counts[f]:,}")
+                             format_func=lambda f: f"{PILL_NAMES.get(f, f)}  {counts[f]:,}")
         filt = ss.get("zb_filter") or "All"
         view_rows = [r for r in scope if test[filt](r)]
         _select_bar(view_rows, sel, filt, cat, ql, fmt)
@@ -1590,6 +1672,16 @@ CSS = """
 .zb-loaded{margin:6px 0 0;padding:12px 16px;border-radius:10px;background:rgba(52,211,153,.07);
   border:1px solid rgba(52,211,153,.24);font-size:13px;color:var(--text)}
 .zb-loaded code{background:transparent;color:var(--green-l);font-size:12px}
+/* the changeover card: green and pressable once the deals sheet is in, quiet before */
+.st-key-zbchange_ready,.st-key-zbchange_wait{margin:0 0 14px;padding:16px 20px;border-radius:14px;
+  border:1px solid var(--border);background:var(--s2)}
+.st-key-zbchange_ready{background:rgba(52,211,153,.07);border-color:rgba(52,211,153,.4)}
+.st-key-zbchange_ready button{background:#16A34A!important;border-color:#16A34A!important;
+  color:#fff!important;font-weight:700}
+.st-key-zbchange_ready button:hover{background:#15803D!important;border-color:#15803D!important}
+.st-key-zb_changed_view p,.st-key-zb_changed_only p{white-space:normal!important;overflow:visible!important;
+  text-overflow:clip!important;line-height:1.25}
+.zb-sub{font-size:13px;color:var(--dim);margin-top:4px;line-height:1.45}
 [data-testid="stFileUploaderDropzone"]{border:1.5px dashed rgba(139,92,246,.42)!important;
   background:rgba(139,92,246,.05)!important;border-radius:13px!important;padding:26px!important}
 
