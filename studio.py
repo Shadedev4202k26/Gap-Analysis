@@ -1037,6 +1037,21 @@ def _price_changes_card(ctx):
                 _print_changes(ctx, target)
 
 
+@st.dialog("Refresh the stock?")
+def _confirm_refresh(ctx):
+    """Taking the newest stock clears the tags picked from the old copy."""
+    ss = st.session_state
+    n = len(ss.get("zb_sel") or {})
+    st.markdown(f"**Refreshing clears the {n:,} products you picked.** It takes the newest "
+                "stock from Dutchie, and picks made from the old copy don't carry over.")
+    c1, c2 = st.columns(2)
+    if c1.button("No, keep them", key="zb_ref_no", type="primary", width="stretch"):
+        st.rerun()
+    if c2.button("Yes, refresh", key="zb_ref_yes", width="stretch"):
+        _live(ctx, refresh=True)
+        st.rerun()
+
+
 def _step1(ctx):
     ss = st.session_state
     fmt = ss.setdefault("zb_fmt", "hook")
@@ -1111,8 +1126,11 @@ def _step1(ctx):
                    if old else "") + '</div>', unsafe_allow_html=True)
             if b.button("Refresh", icon=":material/refresh:", key="zb_live_refresh",
                         help="Take the newest copy. Tags already picked are cleared."):
-                _live(ctx, refresh=True)
-                st.rerun()
+                if ss.get("zb_sel"):
+                    _confirm_refresh(ctx)
+                else:
+                    _live(ctx, refresh=True)
+                    st.rerun()
         ready = bool(rows)
     if src == "csv":
         up = st.file_uploader("Inventory export", type=["csv"], key="zb_csv",
@@ -1299,6 +1317,22 @@ def _preview(chosen, fmt, mix):
 BUILD_S = {"hook": 2.5, "pr35": 0.6, "pr4": 0.9}
 
 
+@st.dialog("Clear your picks?")
+def _confirm_clear_picks():
+    """Unticking everything cannot be undone, so it asks first."""
+    ss = st.session_state
+    sel = ss.get("zb_sel") or {}
+    st.markdown(f"**This unticks all {len(sel):,} products you picked** "
+                f"({sum(sel.values()):,} tags). You would have to pick them again.")
+    c1, c2 = st.columns(2)
+    if c1.button("No, keep them", key="zb_clr_no", type="primary", width="stretch"):
+        st.rerun()
+    if c2.button("Yes, clear them", key="zb_clr_yes", width="stretch"):
+        sel.clear()
+        ss["zb_grid_v"] = ss.get("zb_grid_v", 0) + 1
+        st.rerun()
+
+
 def _select_bar(view_rows, sel, filt, cat, ql, fmt):
     """Select all / clear, above the grid where they are always in reach."""
     ss = st.session_state
@@ -1315,9 +1349,7 @@ def _select_bar(view_rows, sel, filt, cat, ql, fmt):
             st.rerun(scope="fragment")
         if st.button("Clear selection", key="zb_clear", icon=":material/close:",
                      disabled=not sel):
-            sel.clear()
-            ss["zb_grid_v"] = ss.get("zb_grid_v", 0) + 1
-            st.rerun(scope="fragment")
+            _confirm_clear_picks()
     # Everything in one go is allowed — it is sometimes the job — but it should
     # not be a surprise: the whole 9/25 export is 166 hook sheets.
     total = sum(sel.values())
