@@ -1456,6 +1456,11 @@ def _step2_hand(ctx):
         seed = ss.setdefault("zb_hand_seed", pd.DataFrame(
             [{"Qty": 1, "Brand line": "", "Strain": "", "THC": "", "Price": "",
               "Sale price": "", "Bubble": "", "Type": "hybrid"} for _ in range(6)]))
+        # Streamlit forgets an editor's typing on any run that does not draw it, and
+        # Review & print doesn't. Coming back from there, start the editor from what
+        # was typed last, so Back never means typing it all again.
+        if ss.pop("zb_hand_back", False) and ss.get("zb_hand_saved") is not None:
+            seed = ss["zb_hand_seed"] = ss["zb_hand_saved"]
         out = st.data_editor(
             seed, key="zb_hand", num_rows="dynamic", hide_index=True,
             use_container_width=True, height=470,
@@ -1508,9 +1513,34 @@ def _step2_hand(ctx):
             r["deal"] = dict(r["own_deal"])
         r["_kind"] = _deal_kind(r.get("deal"))
     ss["zb_hand_rows"] = rows
+    ss["zb_hand_saved"] = out.reset_index(drop=True)
     with right:
         _preview(rows, fmt, mix)
     _step2_footer(rows, fmt, mix, ctx)
+
+
+def _new_batch():
+    """Clear every pick, edit and typed row, and start again at step 1."""
+    ss = st.session_state
+    ss.update(zb_sel={}, zb_edit={}, zb_grid_v=ss.get("zb_grid_v", 0) + 1)
+    for k in ("zb_hand_seed", "zb_hand_saved", "zb_hand_back", "zb_hand_rows"):
+        ss.pop(k, None)
+    _bubbles_on()
+    _go(1)
+
+
+@st.dialog("Start a new batch?")
+def _confirm_new_batch():
+    """The one step with no way back: everything picked or typed is cleared."""
+    st.markdown("**This clears every tag you picked, and every change you made to them.** "
+                "You can't get them back.")
+    st.markdown("Want to change something instead? Choose **No, keep my tags**, then press "
+                "**Back to picking**: nothing is lost.")
+    c1, c2 = st.columns(2)
+    if c1.button("No, keep my tags", key="zb_nb_no", type="primary", width="stretch"):
+        st.rerun()
+    if c2.button("Yes, clear them", key="zb_nb_yes", width="stretch"):
+        _new_batch()
 
 
 def _step3(ctx):
@@ -1522,7 +1552,7 @@ def _step3(ctx):
         chosen = _chosen(_decorated(fmt, ctx))
     if not chosen:
         st.info("Nothing selected yet.")
-        _footer("Back", lambda: _go(2), "", None, None, key="3")
+        _footer("Back", lambda: (ss.update(zb_hand_back=True), _go(2)), "", None, None, key="3")
         return
     kinds = [r.get("_kind") for r in chosen]
     pages = _pages(chosen, fmt, mix)
@@ -1559,11 +1589,11 @@ def _step3(ctx):
         with grid[i % len(grid)]:
             st.image(png, caption=f"Page {i + 1}", use_container_width=True)
 
-    def restart():
-        ss.update(zb_sel={}, zb_edit={}, zb_grid_v=ss.get("zb_grid_v", 0) + 1)
-        _bubbles_on()
-        _go(1)
-    _footer("Back to picking", lambda: _go(2), f"{name}", "Start a new batch", restart, key="3")
+    def back():
+        ss["zb_hand_back"] = True
+        _go(2)
+    _footer("Back to picking", back, f"{name}", "Start a new batch", _confirm_new_batch,
+            key="3")
 
 
 def render_studio():
@@ -1572,6 +1602,13 @@ def render_studio():
     title = "Custom tags" if st.session_state.get("zb_src") == "hand" else "Shelf tags"
     st.markdown(f'<div class="zb-titlebar"><h1>{title}</h1></div>', unsafe_allow_html=True)
     _rail(step)
+    if step == 3:
+        # The pick page's filters aren't drawn here, and Streamlit drops a widget's
+        # value on a run that doesn't draw it. Writing each back keeps it, so Back
+        # to picking finds the same search, category and filter.
+        for k in ("zb_cat", "zb_brand", "zb_filter"):
+            if k in st.session_state:
+                st.session_state[k] = st.session_state[k]
     if step == 1:
         _step1(ctx)
     elif step == 2:
