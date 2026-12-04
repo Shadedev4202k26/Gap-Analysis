@@ -240,25 +240,43 @@ def draw_deal(c, g, deal, template=None):
         _markdown(c, g["PRICE"], normalize(deal["was"]), normalize(deal["now"]))
 
 
-def draw_cut_guides(c, cells, page_w, page_h):
-    """Dashed cut lines on every tag boundary, running the width of the sheet.
+def merged_edges(values, within=15.0):
+    """Cell edges with each pair of near neighbours made into one line in the middle.
 
-    `cells` is combine_tags.tag_cells(): {slot: (x0, y0, x1, y1)}. Tags tile edge
-    to edge, so a line on a shared boundary falls between two tags rather than
-    across either of them.
+    The split tags are drawn as separate framed halves with a white channel between
+    them (and between tags), so the measured cells stop short of each other and
+    their two edges fall a few points apart. Drawn as they are they print as a double
+    line, and one cut leaves half of it on each tag. A real gap between tags is far
+    narrower than a tag is wide, so edges closer than `within` are one boundary."""
+    out, group = [], []
+    for v in sorted(values):
+        if group and v - group[-1] > within:
+            out.append((group[0] + group[-1]) / 2.0)
+            group = []
+        group.append(v)
+    if group:
+        out.append((group[0] + group[-1]) / 2.0)
+    return out
+
+
+def draw_cut_guides(c, cells, page_w, page_h):
+    """Dashed cut lines between tags, running the width of the sheet. One line per
+    boundary, in the middle of any gap between two tags (see merged_edges).
+
+    `cells` is combine_tags.tag_cells(): {slot: (x0, y0, x1, y1)}.
     """
     if not cells:
         return
-    xs, ys = set(), set()
+    xs, ys = [], []
     for x0, y0, x1, y1 in cells.values():
-        xs.update((round(x0, 2), round(x1, 2)))
-        ys.update((round(y0, 2), round(y1, 2)))
+        xs += [x0, x1]
+        ys += [y0, y1]
     c.saveState()
     c.setStrokeColorRGB(*GUIDE)
     c.setLineWidth(GUIDE_WIDTH)
     c.setDash(*GUIDE_DASH)
-    for x in sorted(xs):
+    for x in merged_edges(xs):
         c.line(x, 0, x, page_h)
-    for y in sorted(ys):
+    for y in merged_edges(ys):
         c.line(0, y, page_w, y)
     c.restoreState()
