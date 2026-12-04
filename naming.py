@@ -18,6 +18,7 @@ A name only becomes `exact` by being approved by a person (it is then
 remembered) or by being an existing Dutchie product. Nothing the tool builds
 itself is ever marked exact.
 """
+import copy
 import datetime
 import difflib
 import re
@@ -41,6 +42,11 @@ _PACK = re.compile(r"(\d+)\s*(?:pk|pack|ct|count)\b", re.I)
 _PACK_X = re.compile(r"\b(\d+)\s*x\s*\d*\.?\d+\s*(?:g|mg)\b", re.I)    # "0.5g x 5"
 _PACK_X2 = re.compile(r"\b\d*\.?\d+\s*(?:g|mg)\s*x\s*(\d+)\b", re.I)
 _SKIP_BRANDS = {"bulk", "med", "rec", "misc"}
+# Short ways a manifest writes a brand, as people have reported them. Brands whose
+# initials are unique in Dutchie ("Common Citizen" -> CC) are guessed without being
+# listed here, and every approved name teaches the tool another (see learn_aliases).
+KNOWN_ABBREVIATIONS = {"cc": "Common Citizen"}
+_INITIAL_SKIP = {"and", "the", "of", "co", "inc", "llc"}
 
 
 def _num(x):
@@ -160,7 +166,7 @@ def _fuzzy_set_eq(a, b):
 class Catalog:
     """The Dutchie names a store can see, indexed by brand."""
 
-    def __init__(self, names):
+    def __init__(self, names, aliases=None):
         self.by_brand = defaultdict(list)       # key(brand) -> [parsed names]
         self.brand_label = {}
         seen = set()
@@ -180,12 +186,43 @@ class Catalog:
         # Longest brand first, so "Jungle Juice" is found before "Juice".
         self._brands = sorted((k for k in self.by_brand if len(k) > 2), key=len, reverse=True)
         self.strains = Counter(p["strain"] for ps in self.by_brand.values() for p in ps)
+        self._set_aliases(aliases)
+
+    def _set_aliases(self, aliases):
+        """self.alias: {abbreviation (as _key): brand label}. Initials that belong to one
+        brand only are guessed ("Common Citizen" -> cc); listed and learned ones win."""
+        initials = defaultdict(set)
+        for k, label in self.brand_label.items():
+            words = [w for w in _tokens(label) if w not in _INITIAL_SKIP]
+            if len(words) >= 2:
+                initials["".join(w[0] for w in words)].add(label)
+        self.alias = {a: next(iter(b)) for a, b in initials.items()
+                      if len(b) == 1 and a not in self.by_brand}
+        for a, brand in {**KNOWN_ABBREVIATIONS, **(aliases or {})}.items():
+            label = self.brand_label.get(_key(brand))
+            if label and _key(a) and _key(a) not in self.by_brand:
+                self.alias[_key(a)] = label
+
+    def with_aliases(self, aliases):
+        """A copy that also knows these abbreviations. The catalog itself is shared
+        between visitors, so what one transfer has learned is not written into it."""
+        other = copy.copy(self)
+        other._set_aliases(aliases)
+        return other
+
+    def brand_match(self, item):
+        """(brand, abbreviation used): the brand named in the item, the one that appears
+        first, then the longest. The abbreviation is '' when the full brand name was there."""
+        t = " " + _key(item.replace("-", " ")) + " "
+        hits = [(t.index(f" {k} "), -len(k), k, "") for k in self._brands if f" {k} " in t]
+        hits += [(t.index(f" {a} "), -len(a), self.alias[a], a) for a in self.alias if f" {a} " in t]
+        if not hits:
+            return "", ""
+        _, _, ref, used = min(hits)
+        return (ref if used else self.brand_label[ref]), used
 
     def brand_in(self, item):
-        """The brand named in the item: the one that appears first, then the longest."""
-        t = " " + _key(item.replace("-", " ")) + " "
-        hits = [(t.index(f" {k} "), -len(k), k) for k in self._brands if f" {k} " in t]
-        return self.brand_label[min(hits)[2]] if hits else ""
+        return self.brand_match(item)[0]
 
     def _spell(self, words, brand):
         """Strain words as Dutchie already spells them, when a close one exists."""
@@ -201,12 +238,12 @@ class Catalog:
         return raw
 
     def find(self, item):
-        """(brand, [existing products that fit]) for an item."""
-        brand = self.brand_in(item)
+        """(brand, [existing products that fit], abbreviation used) for an item."""
+        brand, short = self.brand_match(item)
         if not brand:
-            return "", []
+            return "", [], ""
         size, pack, fl = size_of(item), pack_of(item), flags(item)
-        st = strain_tokens(item, brand)
+        st = strain_tokens(item, f"{brand} {short}")
         fits = []
         words = set(_tokens(str(item).replace("-", " ")))
         for p in self.by_brand[_key(brand)]:
@@ -234,7 +271,7 @@ class Catalog:
                 bare = [t for t in toks if not re.fullmatch(rf"{pack}\s*(pc|pcs|ct|pk|pack)", t.lower())]
                 if len(bare) < len(toks) and _fuzzy_set_eq(st, bare):
                     fits.append(p)
-        return brand, fits
+        return brand, fits, short
 
     def descriptor(self, brand, size, pack, fl, item=""):
         """How this brand writes what comes after the size, or ''."""
@@ -263,11 +300,11 @@ class Catalog:
 
     def draft(self, item, unit=""):
         """A built name for an item with no existing product, and the closest names."""
-        brand = self.brand_in(item)
+        brand, short = self.brand_match(item)
         if not brand:
             return "", []
         size, pack, fl = size_of(item), pack_of(item), flags(item)
-        words = strain_tokens(item, brand, joiners=True)
+        words = strain_tokens(item, f"{brand} {short}", joiners=True)
         while words and words[0] in ("&", "x"):
             words = words[1:]
         while words and words[-1] in ("&", "x"):
@@ -293,26 +330,54 @@ class Catalog:
         return name, near
 
 
+def _short(a):
+    return a.upper() if len(a) <= 3 else a.title()
+
+
 def suggest(item, catalog, memory=None, unit=""):
     """{'name', 'status', 'note', 'near'} for one manifest item.
 
     `memory` maps key(item) -> the Dutchie name somebody approved for that exact
-    wording."""
+    wording. A brand read from an abbreviation ("CC") is never trusted as exact:
+    the name comes back as a suggestion with the brand spelled out."""
     mem = (memory or {}).get(_key(item))
     if mem:
         return {"name": mem, "status": "exact", "note": "Approved before", "near": []}
-    brand, fits = catalog.find(item)
-    if len(fits) == 1:
+    brand, fits, short = catalog.find(item)
+    read = f"{_short(short)} read as {brand}. " if short else ""
+    if len(fits) == 1 and not short:
         return {"name": fits[0]["name"], "status": "exact", "note": "Already in Dutchie", "near": []}
-    if len(fits) > 1:
+    if fits:
+        note = ("More than one Dutchie product fits. Pick the right one." if len(fits) > 1
+                else "Already in Dutchie. Check the brand is the right one.")
         return {"name": fits[0]["name"], "status": "suggested", "near": [p["name"] for p in fits[:3]],
-                "note": "More than one Dutchie product fits. Pick the right one."}
+                "note": read + note}
     name, near = catalog.draft(item, unit)
     if name:
         return {"name": name, "status": "suggested", "near": near,
-                "note": "Built from how this brand's other products are named. Check it."}
+                "note": read + "Built from how this brand's other products are named. Check it."}
     return {"name": "", "status": "none", "near": [],
             "note": "Brand not recognised. Type the Dutchie name."}
+
+
+def learn_aliases(memory):
+    """{abbreviation: brand} read from approved names: "cc gelato 1g preroll" approved as
+    "Common Citizen | Gelato | 1G Preroll" teaches that CC is Common Citizen. Only the
+    one or two letters-only words ahead of the strain count, and only when the item
+    doesn't already spell the brand out."""
+    votes = defaultdict(Counter)
+    for item_key, name in (memory or {}).items():
+        parts = [p.strip() for p in str(name).split(" | ")]
+        if len(parts) != 3 or parts[0].lower() in _SKIP_BRANDS:
+            continue
+        brand, strain = parts[0], _tokens(parts[1])
+        words = _tokens(item_key)
+        if not strain or strain[0] not in words or f" {_key(brand)} " in f" {' '.join(words)} ":
+            continue
+        short = [w for w in words[:words.index(strain[0])] if w.isalpha() and w not in _GENERIC]
+        if 1 <= len(short) <= 2 and len(" ".join(short)) >= 2:
+            votes[" ".join(short)][brand] += 1
+    return {a: c.most_common(1)[0][0] for a, c in votes.items()}
 
 
 # ── what people approved, kept so the same wording is exact next time ─────────

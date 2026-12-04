@@ -367,6 +367,16 @@ The rest are things a manifest doesn't say (Hyman puts "Eclair" last, its stylus
 names add a flavour). Loose flower shipped by weight (grams, not "ea") is named
 `BULK | Brand | Strain`.
 
+**Abbreviations.** A manifest may write a brand short ("CC Gelato 1g Preroll" for
+Common Citizen). The tool reads an abbreviation as a brand when it is the initials
+of one Dutchie brand only, when it is in `KNOWN_ABBREVIATIONS` in `naming.py`
+(add a line there for a new one), or when someone approved a name for it before
+(`learn_aliases`: no setup, it is read from the saved names below). It is never
+marked Exact: the row says "CC read as Common Citizen" and waits for a tick.
+
+**A name somebody types over counts as approved**, ticked or not, so it is
+remembered too; clearing the name leaves the row out.
+
 **Remember the names I approved** saves them, so the same wording is an exact
 match next time. That needs this table; without it the tab still works and says
 names can't be remembered yet. Run in the Supabase **SQL Editor** (safe to run
