@@ -24,6 +24,23 @@ STORE_TZ = ZoneInfo("America/Detroit")
 
 UPDATES = [
     {
+        "id": "transfer-names-abbreviations",
+        "until": dt.date(2026, 12, 25),
+        "title": "Transfers: abbreviations, and typed names are kept",
+        "body": ("Thanks for the feedback. Two fixes on the "
+                 "**Dutchie names** tab in Transfers."),
+        "points": [
+            "**Short brand names now work**: \"CC Gelato\" is read as Common Citizen. It shows "
+            "as **Check it** with a note saying how it was read, so you tick it when it is right",
+            "**Once you approve a name for an abbreviation, it is learned**: the next \"LF\" or "
+            "\"CC\" line from that brand is read the same way",
+            "**A name you type counts as approved** even if you forget to tick the box, so "
+            "**Remember the names I approved** keeps it. Clear the name to leave a row out",
+        ],
+        "page": "transfers",
+        "page_label": "Open Transfers",
+    },
+    {
         "id": "price-changes-button",
         "until": dt.date(2026, 12, 21),
         "title": "Shelf tags: This Week's Price Changes",

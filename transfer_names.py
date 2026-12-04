@@ -3,7 +3,9 @@
 Lists each product on the manifest once, with the Dutchie name to enter it
 under. Only an exact match is pre-approved; anything else is a suggestion that
 somebody has to tick (or type over) first. Approved names can be remembered, so
-the same wording is an exact match next time.
+the same wording is an exact match next time. A name somebody types over counts as
+approved. A brand written as an abbreviation ("CC") is read as the full brand when
+that is unambiguous, and always left as a suggestion to check.
 """
 import re
 from io import BytesIO
@@ -62,8 +64,8 @@ def _qty_text(g):
 def render(rows, sig):
     ss = st.session_state
     st.markdown("**Dutchie names for this transfer.** Exact matches are ready. "
-                "Everything else is a suggestion: tick it when it is right, or change the name first. "
-                "Nothing is approved for you.")
+                "Everything else is a suggestion: tick it when it is right, or type the right name over it "
+                "(a name you type counts as approved). Nothing is approved for you.")
     groups = _groups(rows)
     if not groups:
         st.info("This manifest has no product names in it (pasted tags, or a file without an Item "
@@ -84,6 +86,7 @@ def render(rows, sig):
         ss["tn_mem"], ss["tn_mem_err"] = naming.memory_load(db)
         ss["tn_mem_seen"] = ss.get("tn_mem_bust", 0)
     memory = ss["tn_mem"]
+    catalog = catalog.with_aliases(naming.learn_aliases(memory))     # "CC" once approved as Common Citizen
     if ss.get("tn_mem_err"):
         st.caption("Approved names can't be remembered yet (the names table isn't set up), "
                    "so each transfer starts fresh. See README → Transfer names.")
@@ -111,18 +114,24 @@ def render(rows, sig):
             "Metrc item": st.column_config.TextColumn(width="large"),
         })
 
-    ok = edited[edited["Approved"] & edited["Dutchie name"].str.strip().ne("")]
+    # A name somebody typed or changed counts as approved even if they didn't tick the box:
+    # they put it there on purpose, and an unticked one would be left out and forgotten.
+    named = edited["Dutchie name"].fillna("").astype(str).str.strip()
+    typed = named.ne(table["Dutchie name"].fillna("").astype(str).str.strip()) & named.ne("")
+    approved = (edited["Approved"] | typed) & named.ne("")
+    ok = edited[approved]
     look = len(edited) - len(ok)
     st.markdown(f"**{len(ok)} approved** · {look} still to check" if look else
                 f"**All {len(ok)} approved**")
+    if typed.sum():
+        st.caption(f"{int(typed.sum())} name(s) you typed or changed count as approved even when the "
+                   "box isn't ticked. Clear a name to leave it out.")
 
-    entries = [(g["item"], str(n).strip(), g["sender"])
-               for g, n, a in zip(groups, edited["Dutchie name"], edited["Approved"])
-               if a and str(n).strip()]
+    entries = [(g["item"], n, g["sender"]) for g, n, a in zip(groups, named, approved) if a]
     out = pd.DataFrame({
         "Dutchie name": edited["Dutchie name"], "Metrc item": edited["Metrc item"],
         "Packages": edited["Packages"], "Quantity": edited["Qty"],
-        "Approved": edited["Approved"].map({True: "Yes", False: "NOT APPROVED"})})
+        "Approved": approved.map({True: "Yes", False: "NOT APPROVED"})})
     buf = BytesIO()
     out.to_excel(buf, index=False, sheet_name="Dutchie names")
     c1, c2 = st.columns(2)
