@@ -651,6 +651,40 @@ EDITABLE = {"Strain": "strain", "Brand line": "brand", "THC": "thc", "Price": "p
             "Type": "type"}
 
 
+# Categories whose tags carry a THC number. Edibles take theirs from the name (mg),
+# and accessories have none, so a blank there is normal.
+HAS_THC = re.compile(r"flower|pre-?roll|cart|vape|concentrate|extract|tier|stash|shake", re.I)
+
+
+def missing_thc(rows):
+    """The picked tags that should show a THC number and don't, one per product."""
+    out = {}
+    for r in rows:
+        if not str(r.get("thc", "") or "").strip() and HAS_THC.search(str(r.get("category", "") or "")):
+            out.setdefault(r.get("product") or f'{r.get("brand", "")} {r.get("strain", "")}', r)
+    return list(out.values())
+
+
+def _thc_warning(chosen):
+    """Dutchie often attaches the lab result a while after a delivery is received, so a
+    new package comes through with no THC (Burton, 2026-12-07: filled 15 minutes
+    later). Say so before it is printed blank."""
+    gone = missing_thc(chosen)
+    if not gone:
+        return
+    names = ", ".join(f'{r.get("strain") or r.get("product") or "?"}'
+                      + (f' ({r["brand"].replace("|", "·")})' if r.get("brand") else "")
+                      for r in gone[:4])
+    more = f" and {len(gone) - 4} more" if len(gone) > 4 else ""
+    live = st.session_state.get("zb_src") == "live"
+    fix = ("**Press Back to the first step, then Refresh** to get the newest stock (you pick "
+           "the products again), or type the THC in the table."
+           if live else "Type the THC in the table, or load a newer copy of the stock.")
+    st.warning(f"**{len(gone)} picked product{'s have' if len(gone) != 1 else ' has'} no THC yet:** "
+               f"{esc(names)}{more}. Dutchie often adds it a while after a delivery. {fix}",
+               icon=":material/science:")
+
+
 def _chosen(rows):
     """Selected rows, edits applied, each repeated by its quantity, in grid
     order — or, for split tags, in the order they were ticked, which is how
@@ -1287,6 +1321,7 @@ def _step2(ctx):
 
     chosen = _chosen(rows)
     with right:
+        _thc_warning(chosen)
         _preview(chosen, fmt, mix)
     _step2_footer(chosen, fmt, mix, ctx)
 
@@ -1597,6 +1632,8 @@ def _step3(ctx):
         unsafe_allow_html=True)
 
     _bubbles_warning()
+    if ss.get("zb_src") != "hand":
+        _thc_warning(chosen)
     payload = json.dumps([_clean(r) for r in chosen], sort_keys=True, default=str)
     try:
         with st.spinner(f"Building {tags_on(len(chosen), mix)} "
