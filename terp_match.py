@@ -727,14 +727,14 @@ def _bars(m):
     segs = "".join(f'<span title="{t} {v:.0%}" style="display:inline-block;height:8px;width:{v * 100:.1f}%;'
                    f'background:{COLOR[t]}"></span>' for t, v in sorted(m.items(), key=lambda kv: -kv[1]))
     names = " · ".join(f'<span style="color:{COLOR[t]}">●</span> {t} {m[t]:.0%}' for t in top(m))
-    return (f'<div style="display:flex;border-radius:4px;overflow:hidden;background:rgba(255,255,255,.06);'
-            f'margin:6px 0 3px">{segs}</div><div style="font-size:11.5px;color:#9CA3AF">{names}</div>')
+    return (f'<div style="display:flex;border-radius:4px;overflow:hidden;background:#EAE4F1;'
+            f'margin:6px 0 3px">{segs}</div><div style="font-size:11.5px;color:#56626A">{names}</div>')
 
 
-SOURCE = {"lab": ("🧪 Lab tested", "#22D3EE"),
-          "brand lab": ("🧪 Lab, same brand and strain", "#22D3EE"),
-          "strain lab": ("🧪 Lab, same strain from another brand", "#67E8F9"),
-          "estimated": ("≈ Estimated", "#F59E0B")}
+SOURCE = {"lab": ("🧪 Lab tested", "#7A06AE"),
+          "brand lab": ("🧪 Lab, same brand and strain", "#7A06AE"),
+          "strain lab": ("🧪 Lab, same strain from another brand", "#0B7BA8"),
+          "estimated": ("≈ Estimated", "#8A5A00")}
 
 
 def _sold(p, units, days):
@@ -758,32 +758,32 @@ def _card(label, p, m, src, target, like, photo="", hot="", note="", shelf="", w
     out_front = any(r in OUT_FRONT for r in p["rooms"])
     where = "Out front" if out_front else "Vault only"
     tag, col = SOURCE[src]
-    deal = (f'<div style="margin-top:6px;font-size:12.5px;color:#FCA5A5;font-weight:600">🔥 {_esc(p["deal"])}</div>'
+    deal = (f'<div style="margin-top:6px;font-size:12.5px;color:#D11800;font-weight:600">🔥 {_esc(p["deal"])}</div>'
             if p["deal"] else "")
     if hot:
-        deal = (f'<div style="margin-top:6px;font-size:12.5px;color:#FDE68A;font-weight:600">{_esc(hot)}</div>'
+        deal = (f'<div style="margin-top:6px;font-size:12.5px;color:#8A5A00;font-weight:600">{_esc(hot)}</div>'
                 + deal)
     if back:
-        deal = (f'<div style="margin-top:6px;font-size:12.5px;color:#86EFAC;font-weight:600">{_esc(back)}</div>'
+        deal = (f'<div style="margin-top:6px;font-size:12.5px;color:#1D8A10;font-weight:600">{_esc(back)}</div>'
                 + deal)
     if warn:
-        deal = (f'<div style="margin-top:6px;font-size:12.5px;color:#FDBA74;font-weight:600">⚠ {_esc(warn)}</div>'
+        deal = (f'<div style="margin-top:6px;font-size:12.5px;color:#8A5A00;font-weight:600">⚠ {_esc(warn)}</div>'
                 + deal)
     qty = f'{p["qty"]:g}'
     pic = (f'<img src="{_esc(photo)}" alt="" loading="lazy" style="width:76px;height:76px;object-fit:cover;'
            f'border-radius:10px;background:#fff;flex:none">' if photo else
            '<div style="width:76px;height:76px;border-radius:10px;flex:none;display:flex;align-items:center;'
-           'justify-content:center;font-size:26px;background:rgba(255,255,255,.05)">🌿</div>')
+           'justify-content:center;font-size:26px;background:#EAE4F1">🌿</div>')
     html = f"""<div class="sc tm" style="padding:12px 16px;margin-bottom:10px;display:flex;gap:14px">{pic}
       <div style="flex:1;min-width:0">
       <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline">
         <div style="font-weight:700">{_esc(p["name"])}</div>
-        <div style="white-space:nowrap;color:#22D3EE;font-weight:700">{_esc(label)}</div></div>
-      {f'<div style="font-size:12.5px;color:#86EFAC;margin-top:3px">🛒 {_esc(because[:1].upper() + because[1:])}</div>' if because else ""}
-      <div style="font-size:12.5px;color:#D1D5DB;margin-top:3px">{_esc(why(target, m, like))}</div>
-      {f'<div style="font-size:12.5px;color:#C4B5FD;margin-top:2px">🤖 {_esc(note)}</div>' if note else ""}
+        <div style="white-space:nowrap;color:#7A06AE;font-weight:700">{_esc(label)}</div></div>
+      {f'<div style="font-size:12.5px;color:#1D8A10;margin-top:3px">🛒 {_esc(because[:1].upper() + because[1:])}</div>' if because else ""}
+      <div style="font-size:12.5px;color:#33404A;margin-top:3px">{_esc(why(target, m, like))}</div>
+      {f'<div style="font-size:12.5px;color:#7A06AE;margin-top:2px">🤖 {_esc(note)}</div>' if note else ""}
       {_bars(m)}
-      <div style="font-size:12px;color:#9CA3AF;margin-top:4px">
+      <div style="font-size:12px;color:#56626A;margin-top:4px">
         <span style="color:{col}">{tag}</span> · {_esc((p["dtype"] or "no type").title())} · THC {_esc(p["thc"] or "—")} ·
         {f'Terpenes {p["total"]:.1f}% · ' if p.get("total") else ""}
         {_esc(p["price"] or "—")}{" · " + _esc(shelf) if shelf else ""} · {where} ({qty} on hand)</div>{deal}</div></div>"""

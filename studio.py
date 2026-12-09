@@ -369,9 +369,10 @@ def _avatar():
     return f'<img class="zb-av" src="data:image/webp;base64,{b}" alt="">'
 
 
-def context_bar(mark_html, current):
-    """The bar above every page: the deals week where tags are printed, and the
-    wordmark. The store lives in the sidebar because every page uses it."""
+def context_bar(mark_html, current, title="", eyebrow=""):
+    """The title band above every page: the page's title, the deals week where tags
+    are printed, and the wordmark. The store lives in the sidebar because every
+    page uses it."""
     ctx = context()
     # Kept short — an icon, no WEEK label, the week's status as a dot.
     with st.container(key="zbctx", horizontal=True, vertical_alignment="center", gap="small"):
@@ -382,6 +383,10 @@ def context_bar(mark_html, current):
                 _week_panel(ctx)
                 if ctx["deals"]:
                     st.caption(f"{ctx['store']} runs {len(ctx['deals'])} deals this week.")
+        if title:
+            st.markdown('<div class="zb-bandtitle">'
+                        + (f'<div class="zb-eyebrow">{html.escape(eyebrow)}</div>' if eyebrow else "")
+                        + f'<h1>{html.escape(title)}</h1></div>', unsafe_allow_html=True)
         # Ziggy's run across the bar to the wordmark (ziggy.py) — absolute,
         # so it takes no room in the row.
         st.markdown(ziggy.HTML, unsafe_allow_html=True)
@@ -1156,7 +1161,7 @@ def _step1(ctx):
                 f'<div class="zb-loaded">✓ <b>{len(rows):,}</b> products in stock at '
                 f'<b>{esc(ctx["store"])}</b> · live from Dutchie, updated '
                 f'<b>{live_stock.when(live_at)}</b>'
-                + (' · <b style="color:#F59E0B">older than usual: pushes may have stopped</b>'
+                + (' · <b style="color:#8A5A00">older than usual: pushes may have stopped</b>'
                    if old else "") + '</div>', unsafe_allow_html=True)
             if b.button("Refresh", icon=":material/refresh:", key="zb_live_refresh",
                         help="Take the newest copy. Tags already picked are cleared."):
@@ -1668,8 +1673,6 @@ def _step3(ctx):
 def render_studio():
     ctx = context()
     step = st.session_state.setdefault("zb_step", 1)
-    title = "Custom tags" if st.session_state.get("zb_src") == "hand" else "Shelf tags"
-    st.markdown(f'<div class="zb-titlebar"><h1>{title}</h1></div>', unsafe_allow_html=True)
     _rail(step)
     if step == 3:
         # The pick page's filters aren't drawn here, and Streamlit drops a widget's
@@ -1693,17 +1696,39 @@ CSS = """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&display=swap');
 
-/* context bar */
-.st-key-zbctx{height:64px!important;min-height:64px;box-sizing:border-box;background:var(--s2);border-bottom:1px solid var(--border);
-  margin:0 -40px!important;width:calc(100% + 80px)!important;max-width:none!important;padding:0 28px!important;gap:10px!important;flex-wrap:nowrap!important}
+/* The title band: dark purple with the cloud artwork, the page's title, a
+   five-colour stripe along the bottom. It is also the context bar: the deals
+   week sits at the left of its top row and the Smilez x Ziggy lockup at the
+   right, and Ziggy runs along that row (ziggy.py measures from its right edge).
+   The title sits below that row. */
+.st-key-zbctx{position:relative;height:144px!important;min-height:144px;box-sizing:border-box;
+  margin:0 -40px!important;width:calc(100% + 80px)!important;max-width:none!important;
+  padding:12px 28px 0!important;gap:10px!important;flex-wrap:nowrap!important;
+  align-items:flex-start!important;isolation:isolate;
+  background:linear-gradient(100deg,rgba(17,6,26,.96) 0%,rgba(30,8,46,.90) 38%,rgba(42,11,64,.55) 68%,rgba(42,11,64,.12) 100%),
+    url(app/static/smilez-clouds.webp) right 42%/max(760px,58%) auto no-repeat,
+    linear-gradient(112deg,#14061F 0%,#2A0B40 60%,#4B0470 100%)}
+.st-key-zbctx::after{content:"";position:absolute;inset:auto 0 0 0;height:6px;background:var(--stripe);z-index:5}
 .st-key-zbctx [data-testid="stElementContainer"]:has(.zb-grow){flex:1 1 auto!important}
 .st-key-zbctx [data-testid="stMarkdownContainer"] p{margin:0!important}
-/* The Smilez × Ziggy lockup sits at the right end of the bar, on its vertical
+/* the title, bottom left of the band */
+.st-key-zbctx [data-testid="stElementContainer"]:has(.zb-bandtitle){position:absolute!important;
+  left:28px;bottom:24px;right:240px;width:auto!important;margin:0!important;z-index:3}
+.zb-bandtitle .zb-eyebrow{color:var(--yellow);font:700 12px var(--display);letter-spacing:.14em;
+  text-transform:uppercase;margin-bottom:6px}
+.zb-bandtitle h1{font:800 clamp(28px,2.7vw,42px)/1.05 var(--display)!important;letter-spacing:-.02em!important;
+  color:#fff!important;margin:0!important;padding:0!important;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+/* the week button, on the band */
+.st-key-zbctx div[data-testid="stPopover"] button{background:rgba(17,6,26,.55)!important;color:#fff!important;
+  border:1.5px solid rgba(255,255,255,.7)!important;backdrop-filter:blur(6px)}
+.st-key-zbctx div[data-testid="stPopover"] button:hover{background:rgba(17,6,26,.75)!important;border-color:#fff!important}
+.st-key-zbctx div[data-testid="stPopover"] button p,
+.st-key-zbctx div[data-testid="stPopover"] button span{color:#fff!important}
+/* The Smilez × Ziggy lockup sits at the right end of the top row, on its vertical
    centre line. Taken out of the flex row so the row's own alignment and
    Streamlit's markdown margins cannot push it off that line. */
-.st-key-zbctx{position:relative}
 .st-key-zbctx [data-testid="stElementContainer"]:has(.zb-ctxmark){position:absolute!important;
-  right:28px;top:0;bottom:0;width:auto!important;margin:0!important;
+  right:28px;top:0;height:64px;width:auto!important;margin:0!important;z-index:3;
   display:flex!important;align-items:center}
 .st-key-zbctx [data-testid="stElementContainer"]:has(.zb-ctxmark) [data-testid="stMarkdown"],
 .st-key-zbctx [data-testid="stElementContainer"]:has(.zb-ctxmark) [data-testid="stMarkdownContainer"]{
@@ -1711,40 +1736,42 @@ CSS = """
 .st-key-zbctx [data-testid="stElementContainer"]:has(.zb-ctxmark) p{display:flex;margin:0!important}
 .zb-ctxmark{display:flex;align-items:center;gap:12px;white-space:nowrap}
 .zb-ctxmark img.zb-mark{height:19px;display:block}
-.zb-ctxmark .zb-x{font-family:'Inter',sans-serif;font-weight:300;font-size:20px;line-height:1;
-  color:var(--dim)}
+.zb-ctxmark .zb-x{font-family:var(--body);font-weight:300;font-size:20px;line-height:1;
+  color:rgba(255,255,255,.8)}
 .zb-ctxmark img.zb-av{width:48px;height:48px;border-radius:50%;object-fit:cover;
-  border:1.5px solid var(--purple-l);box-shadow:0 0 14px rgba(139,92,246,.45)}
+  border:2px solid #fff;box-shadow:0 2px 10px rgba(0,0,0,.45)}
 /* Narrow screens: Streamlit collapses the sidebar and floats its reopen button
-   top-left, over the start of this bar. */
+   top-left, over the start of this band. */
 @media (max-width: 768px){.block-container{padding:0 16px 140px!important}
-  .st-key-zbctx{margin:0 -16px!important;width:calc(100% + 32px)!important;padding-left:64px!important;overflow-x:auto}
+  .st-key-zbctx{margin:0 -16px!important;width:calc(100% + 32px)!important;padding-left:64px!important;
+    height:120px!important;min-height:120px;
+    background:linear-gradient(180deg,rgba(17,6,26,.93) 0%,rgba(30,8,46,.86) 100%),
+      url(app/static/smilez-clouds.webp) center/cover no-repeat,#14061F}
+  .st-key-zbctx [data-testid="stElementContainer"]:has(.zb-bandtitle){left:16px;right:16px;bottom:20px}
   .zb-ctxmark{display:none}}
-.zb-panel-h{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:1.6px;
-  color:var(--dim);text-transform:uppercase;margin:4px 0 8px}
-[data-testid="stPopoverBody"]{min-width:340px;background:var(--s1)!important;
-  border:1px solid var(--b-purple)!important}
+.zb-panel-h{font-family:var(--body);font-size:13px;font-weight:700;
+  color:var(--muted);margin:4px 0 8px}
+/* pop-ups: a sticker, with the stripe along the top */
+[data-testid="stPopoverBody"]{min-width:340px;background:#fff!important;
+  border:2px solid #111!important;border-radius:18px!important;box-shadow:6px 6px 0 #111!important;
+  background:var(--stripe) top/100% 6px no-repeat,#fff!important;padding-top:14px!important}
 
 /* shared */
-.zb-titlebar{padding:22px 0 0}
-.zb-titlebar h1{font-family:'Syne',sans-serif!important;font-weight:800!important;
-  font-size:26px!important;letter-spacing:-.5px;margin:0!important;padding:0!important;color:var(--text)}
-.zb-h2{font-family:'Syne',sans-serif;font-weight:700;font-size:17px;color:var(--text);margin:18px 0 10px}
-.zb-sec{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:1.6px;
-  color:var(--dim);text-transform:uppercase;margin:26px 0 10px}
+.zb-h2{font-family:var(--display);font-weight:800;font-size:17px;color:var(--ink);margin:18px 0 10px}
+.zb-sec{font-family:var(--body);font-size:13px;font-weight:700;
+  color:var(--muted);margin:26px 0 10px}
 
 /* step rail */
-.zb-rail{display:flex;align-items:center;padding:16px 0 4px}
-.zb-step{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;color:var(--dim)}
+.zb-rail{display:flex;align-items:center;padding:20px 0 4px}
+.zb-step{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;color:var(--muted)}
 .zb-step span{width:27px;height:27px;border-radius:50%;display:flex;align-items:center;
-  justify-content:center;font-size:13px;font-weight:700;background:var(--s3);
-  border:1px solid var(--b-purple);color:var(--dim)}
-.zb-step.on{color:var(--text);font-weight:700}
-.zb-step.on span{background:var(--purple);border-color:var(--purple);color:#fff;
-  box-shadow:0 0 0 4px rgba(139,92,246,.18)}
-.zb-step.done span{background:rgba(52,211,153,.14);border-color:rgba(52,211,153,.5);color:var(--green-l)}
-.zb-step-bar{width:64px;height:2px;background:rgba(139,92,246,.2);margin:0 16px}
-.zb-step-bar.done{background:rgba(52,211,153,.45)}
+  justify-content:center;font-size:13px;font-weight:700;background:#fff;
+  border:1.5px solid var(--b-purple);color:var(--muted)}
+.zb-step.on{color:var(--ink);font-weight:700}
+.zb-step.on span{background:var(--yellow);border:2px solid #111;color:#111}
+.zb-step.done span{background:var(--green-d);border-color:var(--green);color:var(--green)}
+.zb-step-bar{width:64px;height:2px;background:var(--border);margin:0 16px}
+.zb-step-bar.done{background:var(--green)}
 
 /* option cards: the button is stretched over the card and made invisible */
 [class*="st-key-zbopt_"]{position:relative;gap:0!important}
@@ -1753,76 +1780,73 @@ CSS = """
 [class*="st-key-zbopt_"] [data-testid="stButton"],
 [class*="st-key-zbopt_"] [data-testid="stButton"] > div,
 [class*="st-key-zbopt_"] button{width:100%!important;height:100%!important}
-[class*="st-key-zbopt_"] button{opacity:0!important;cursor:pointer}
-[class*="st-key-zbopt_"] button:disabled{cursor:not-allowed}
-.zb-opt{position:relative;box-sizing:border-box;min-height:118px;padding:16px 18px;border-radius:12px;
-  background:var(--s2);border:1.5px solid rgba(139,92,246,.2);display:flex;flex-direction:column;
-  gap:6px;transition:border-color .15s,background .15s,transform .15s}
-[class*="st-key-zbopt_"]:hover .zb-opt:not(.off){border-color:rgba(139,92,246,.55);transform:translateY(-1px)}
-[class*="st-key-zbopt_"]:has(button:focus-visible) .zb-opt{outline:2px solid var(--purple-l);outline-offset:2px}
-.zb-opt.on{background:rgba(139,92,246,.14);border-color:var(--purple)}
-.zb-opt.off{opacity:.45}
+[class*="st-key-zbopt_"] .stButton>button,[class*="st-key-zbopt_"] .stButton>button:disabled{
+  opacity:0!important;cursor:pointer;box-shadow:none!important}
+[class*="st-key-zbopt_"] .stButton>button:disabled{cursor:not-allowed}
+.zb-opt{position:relative;box-sizing:border-box;min-height:118px;padding:16px 18px;border-radius:14px;
+  background:#fff;border:1.5px solid var(--b-purple);display:flex;flex-direction:column;
+  gap:6px;transition:border-color .12s,box-shadow .12s,transform .12s}
+[class*="st-key-zbopt_"]:hover .zb-opt:not(.off){border-color:#111;box-shadow:var(--sticker);transform:translate(-1px,-1px)}
+[class*="st-key-zbopt_"]:has(button:focus-visible) .zb-opt{outline:2px solid var(--cloud-purple);outline-offset:2px}
+.zb-opt.on{background:#fff;border:2px solid #111;box-shadow:var(--sticker)}
+.zb-opt.off{opacity:.5}
 .zb-opt-g{display:flex;gap:3px;height:30px;align-items:center}
-.zb-opt-g i{display:block;border-radius:4px;border:2px solid #5D6B9C;box-sizing:border-box}
-.zb-opt.on .zb-opt-g i{border-color:var(--purple-l);background:rgba(167,139,250,.14)}
-.zb-opt-g svg{width:22px;height:22px;fill:none;stroke:#8C9BC4;stroke-width:1.8;
+.zb-opt-g i{display:block;border-radius:4px;border:2px solid #8A97A0;box-sizing:border-box}
+.zb-opt.on .zb-opt-g i{border-color:var(--purple);background:var(--purple-d)}
+.zb-opt-g svg{width:22px;height:22px;fill:none;stroke:#56626A;stroke-width:1.8;
   stroke-linecap:round;stroke-linejoin:round}
-.zb-opt.on .zb-opt-g svg{stroke:var(--purple-l)}
-.zb-opt-t{font-size:15px;font-weight:700;color:var(--text)}
-.zb-opt-s{font-size:12px;color:var(--dim)}
-.zb-opt.on .zb-opt-s{color:#C4B5FD}
+.zb-opt.on .zb-opt-g svg{stroke:var(--purple)}
+.zb-opt-t{font-family:var(--display);font-size:15px;font-weight:700;color:var(--ink)}
+.zb-opt-s{font-size:12.5px;color:var(--muted)}
+.zb-opt.on .zb-opt-s{color:var(--ink-soft)}
 .zb-opt-ck{position:absolute;top:14px;right:14px;width:20px;height:20px;border-radius:50%;
-  background:var(--purple);color:#fff;font-size:12px;font-weight:800;display:flex;
-  align-items:center;justify-content:center}
+  background:var(--yellow);border:2px solid #111;color:#111;font-size:11px;font-weight:800;display:flex;
+  align-items:center;justify-content:center;box-sizing:border-box}
 
-.zb-loaded{margin:6px 0 0;padding:12px 16px;border-radius:10px;background:rgba(52,211,153,.07);
-  border:1px solid rgba(52,211,153,.24);font-size:13px;color:var(--text)}
-.zb-loaded code{background:transparent;color:var(--green-l);font-size:12px}
+.zb-loaded{margin:6px 0 0;padding:12px 16px;border-radius:10px;background:var(--green-d);
+  border:1px solid #BFE6B8;border-left:4px solid var(--green);font-size:13.5px;color:#14501B}
+.zb-loaded code{background:transparent;color:#14501B;font-size:12.5px}
 /* the changeover card: green and pressable once the deals sheet is in, quiet before */
 .st-key-zbchange_ready,.st-key-zbchange_wait{margin:0 0 14px;padding:16px 20px;border-radius:14px;
-  border:1px solid var(--border);background:var(--s2)}
-.st-key-zbchange_ready{background:rgba(52,211,153,.07);border-color:rgba(52,211,153,.4)}
-.st-key-zbchange_ready button{background:#16A34A!important;border-color:#16A34A!important;
-  color:#fff!important;font-weight:700}
-.st-key-zbchange_ready button:hover{background:#15803D!important;border-color:#15803D!important}
+  border:1px solid var(--border);background:#fff;box-shadow:var(--shadow)}
+.st-key-zbchange_ready{background:var(--green-d);border:2px solid #111;box-shadow:var(--sticker)}
+/* Chad asked for this one to turn green: it keeps its meaning, in sticker form */
+.st-key-zbchange_ready .stButton>button[data-testid]{background:#16A34A!important;border:2px solid #111!important;
+  color:#fff!important;font-weight:700;box-shadow:var(--sticker)!important}
+.st-key-zbchange_ready .stButton>button[data-testid] p{color:#fff!important}
+.st-key-zbchange_ready .stButton>button[data-testid]:hover{background:#15803D!important;border-color:#111!important}
 .st-key-zb_changed_view p,.st-key-zb_changed_only p{white-space:normal!important;overflow:visible!important;
   text-overflow:clip!important;line-height:1.25}
-.zb-sub{font-size:13px;color:var(--dim);margin-top:4px;line-height:1.45}
-[data-testid="stFileUploaderDropzone"]{border:1.5px dashed rgba(139,92,246,.42)!important;
-  background:rgba(139,92,246,.05)!important;border-radius:13px!important;padding:26px!important}
+.zb-sub{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.45}
+[data-testid="stFileUploaderDropzone"]{border:2px dashed var(--b-purple)!important;
+  background:#fff!important;border-radius:13px!important;padding:26px!important}
 
 /* pinned action bar */
 .st-key-zbfoot{position:fixed!important;bottom:0;left:268px;right:0;height:76px;z-index:60;
-  background:rgba(10,14,28,.96);backdrop-filter:blur(8px);border-top:1px solid rgba(139,92,246,.22);
+  background:#fff;border-top:2px solid #111;
   padding:0 40px!important;gap:14px!important;width:auto!important}
 .st-key-zbfoot [data-testid="stElementContainer"]:has(.zb-grow){flex:1 1 auto!important}
-.zb-foot-sum{font-size:13px;color:var(--dim);white-space:nowrap}
-.zb-foot-sum b{color:var(--text)}
+.zb-foot-sum{font-size:13px;color:var(--muted);white-space:nowrap}
+.zb-foot-sum b{color:var(--ink)}
 .st-key-zbfoot button{min-height:44px!important;padding:0 22px!important;white-space:nowrap}
-.st-key-zbfoot [data-testid="stBaseButton-secondary"]{background:transparent!important;
-  border:1px solid rgba(139,92,246,.35)!important;color:var(--dim)!important;box-shadow:none!important}
-.st-key-zbfoot [data-testid="stBaseButton-secondary"]:hover{border-color:var(--purple-l)!important;color:var(--text)!important}
 @media (max-width: 900px){.st-key-zbfoot{left:0;height:auto;padding:10px 16px!important;
   flex-wrap:wrap!important;row-gap:8px!important}
   .st-key-zbfoot [data-testid="stElementContainer"]:has(.zb-grow){order:-1;flex:1 1 100%!important}
   .zb-foot-sum{white-space:normal}}
-.st-key-zbfoot button:disabled{opacity:.4!important;box-shadow:none!important;filter:saturate(.4)}
+.st-key-zbfoot button:disabled{opacity:.45!important;box-shadow:none!important}
 
 /* picker */
 .st-key-zbselbar{gap:8px!important;margin:-2px 0 2px}
-.st-key-zbselbar button{min-height:36px!important;padding:0 14px!important;font-size:12px!important;
-  background:rgba(139,92,246,.10)!important;border:1px solid rgba(139,92,246,.4)!important;
-  color:#C4B5FD!important;box-shadow:none!important}
-.st-key-zbselbar button:hover:not(:disabled){background:rgba(139,92,246,.2)!important;color:var(--text)!important}
-.st-key-zbselbar button:disabled{opacity:.38!important;background:transparent!important}
+.st-key-zbselbar button{min-height:36px!important;padding:0 14px!important;font-size:13px!important}
+.st-key-zbselbar button:disabled{opacity:.45!important}
 .zb-nomatch{box-sizing:border-box;min-height:120px;margin:4px 0 12px;padding:22px 24px;border-radius:12px;
-  border:1.5px dashed rgba(139,92,246,.35);background:rgba(139,92,246,.05);font-size:14px;
-  color:var(--dim);line-height:1.55}
-.zb-nomatch b{color:var(--text)}
-.zb-prev-h{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin:2px 0 10px;font-size:13px;color:var(--dim)}
+  border:1.5px dashed var(--b-purple);background:#fff;font-size:14px;
+  color:var(--ink-soft);line-height:1.55}
+.zb-nomatch b{color:var(--ink)}
+.zb-prev-h{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin:2px 0 10px;font-size:13px;color:var(--muted)}
 .zb-prev-h > *{white-space:nowrap}
-.zb-prev-h b{font-family:'Syne',sans-serif;font-size:15px;color:var(--text)}
-.zb-chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);white-space:nowrap}
+.zb-prev-h b{font-family:var(--display);font-size:15px;color:var(--ink)}
+.zb-chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-soft);white-space:nowrap}
 .zb-chip i{width:9px;height:9px;border-radius:3px;display:block}
 .zb-chip.sale i{background:#D12924}.zb-chip.bulk i{background:#4A2982}.zb-chip.shelf i{background:#17804A}
 [data-testid="stDataFrame"]{border-radius:10px;overflow:hidden;border:1px solid var(--border)}
@@ -1830,8 +1854,8 @@ CSS = """
 /* the sheet — a scale drawing of the page, sized from the pane's width */
 .zb-sheet{box-sizing:border-box;background:#fff;border-radius:6px;aspect-ratio:8.5/11;
   padding:4.2% 5.4%;display:grid;grid-template-columns:repeat(var(--cols),1fr);
-  grid-template-rows:repeat(var(--rows),1fr);box-shadow:0 18px 50px rgba(0,0,0,.55),
-  0 0 0 1px rgba(255,255,255,.06);max-height:640px;margin:0 auto}
+  grid-template-rows:repeat(var(--rows),1fr);box-shadow:0 14px 36px -14px rgba(13,38,50,.45),
+  0 0 0 1px #DDD6E6;max-height:640px;margin:0 auto}
 .zt{container-type:size;box-sizing:border-box;border:.5px dashed #C9CCD6;position:relative;
   overflow:hidden;font-family:'Archivo',sans-serif;color:#101114}
 .zt.empty{background:repeating-linear-gradient(135deg,#fff 0 6px,#F6F6F9 6px 12px)}
@@ -1867,40 +1891,39 @@ CSS = """
 .zt.pr .zt-s,.zt.pr4 .zt-s{font-size:15cqh}
 
 /* home */
-.zb-home-h{padding:28px 0 6px}
-.zb-home-h h1{font-family:'Syne',sans-serif!important;font-weight:800!important;font-size:34px!important;
-  letter-spacing:-.8px;margin:0!important;padding:0!important;color:var(--text)}
-.zb-home-h p{margin:6px 0 0;font-size:15px;color:var(--dim)}
-.zb-home-h b{color:var(--text)}
+.zb-home-h{padding:22px 0 6px}
+.zb-home-h h1{font-family:var(--display)!important;font-weight:800!important;font-size:30px!important;
+  letter-spacing:-.02em;margin:0!important;padding:0!important;color:var(--ink)!important}
+.zb-home-h p{margin:6px 0 0;font-size:15px;color:var(--muted)}
+.zb-home-h b{color:var(--ink)}
 .st-key-zbhero{position:relative;border-radius:16px;padding:26px 28px!important;
-  background:radial-gradient(120% 140% at 0% 0%,rgba(139,92,246,.32),transparent 55%),
-  radial-gradient(90% 120% at 100% 100%,rgba(34,211,238,.14),transparent 60%),var(--s2);
-  border:1px solid rgba(139,92,246,.4);min-height:232px;gap:14px!important}
-.zb-hero-k{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:1.6px;color:#C4B5FD}
-.zb-hero h2{font-family:'Syne',sans-serif!important;font-weight:800!important;font-size:30px!important;
-  margin:6px 0 6px!important;padding:0!important;color:var(--text);letter-spacing:-.6px}
-.zb-hero p{margin:0;max-width:520px;font-size:14px;color:var(--dim);line-height:1.5}
+  background:#fff;border:2px solid #111;box-shadow:4px 4px 0 #111;min-height:232px;gap:14px!important}
+.zb-hero-k{font-family:var(--display);font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--purple)}
+.zb-hero h2{font-family:var(--display)!important;font-weight:800!important;font-size:30px!important;
+  margin:6px 0 6px!important;padding:0!important;color:var(--ink)!important;letter-spacing:-.02em}
+.zb-hero p{margin:0;max-width:520px;font-size:14px;color:var(--ink-soft);line-height:1.5}
 .zb-hero-steps{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
-.zb-hero-steps span{font-size:12px;font-weight:600;color:#C4B5FD;padding:5px 10px;border-radius:999px;
-  background:rgba(139,92,246,.14);border:1px solid rgba(139,92,246,.3)}
+.zb-hero-steps span{font-size:12.5px;font-weight:600;color:var(--purple);padding:5px 10px;border-radius:999px;
+  background:var(--purple-d);border:1px solid #D9B3EB}
 .st-key-zbhero button{min-height:44px;padding:0 26px!important}
-.zb-stats{box-sizing:border-box;border-radius:16px;padding:22px 24px;background:var(--s2);
-  border:1px solid var(--border);min-height:232px}
+.zb-stats{box-sizing:border-box;border-radius:16px;padding:22px 24px;background:#fff;
+  border:1px solid var(--border);border-top:4px solid var(--cloud-blue);box-shadow:var(--shadow);min-height:232px}
 .zb-stats-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
-  font-family:'Syne',sans-serif;font-weight:700;font-size:16px;color:var(--text)}
-.zb-stats-h span{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--dim);
+  font-family:var(--display);font-weight:700;font-size:16px;color:var(--ink)}
+.zb-stats-h span{font-family:var(--body);font-size:12px;color:var(--muted);
   font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
 .zb-stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px 18px;margin-top:16px}
-.zb-stat-grid b{display:block;font-family:'Syne',sans-serif;font-size:30px;font-weight:800;
-  color:var(--text);line-height:1}
-.zb-stat-grid i{font-style:normal;font-size:12px;color:var(--dim)}
-.zb-note{margin-top:16px;font-size:12px;color:var(--dim);padding:10px 12px;border-radius:9px;
-  background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.25)}
-.zb-empty{margin-top:14px;font-size:13px;color:var(--dim);line-height:1.55}
-[class*="st-key-zbcard_"]{position:relative;border-radius:14px;background:var(--s2);
-  border:1px solid var(--border);padding:18px 20px!important;min-height:150px;gap:6px!important;
-  transition:border-color .15s,transform .15s}
-[class*="st-key-zbcard_"]:hover{border-color:rgba(139,92,246,.5);transform:translateY(-1px)}
+.zb-stat-grid b{display:block;font-family:var(--body);font-variant-numeric:tabular-nums;font-size:30px;font-weight:800;
+  color:var(--ink);line-height:1}
+.zb-stat-grid i{font-style:normal;font-size:12.5px;color:var(--muted)}
+.zb-note{margin-top:16px;font-size:12.5px;color:var(--amber-ink);padding:10px 12px;border-radius:9px;
+  background:var(--amber-d);border:1px solid #E8D96A}
+.zb-empty{margin-top:14px;font-size:13px;color:var(--muted);line-height:1.55}
+[class*="st-key-zbcard_"]{position:relative;border-radius:16px;background:#fff;
+  border:2px solid #111;box-shadow:4px 4px 0 #111;padding:18px 20px!important;min-height:150px;gap:6px!important;
+  transition:transform .12s,box-shadow .12s}
+[class*="st-key-zbcard_"]:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 #111}
+[class*="st-key-zbcard_"]:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #111}
 [class*="st-key-zbcard_"] [data-testid="stPageLink"] a::after{content:"";position:absolute;inset:0}
 /* Every element wrapper is position:relative, which would trap the stretched
    link inside its own wrapper; and Streamlit's markdown carries a -1rem bottom
@@ -1913,19 +1936,24 @@ CSS = """
 .st-key-zbhero [data-testid="stMarkdownContainer"]{margin-bottom:0!important}
 [class*="st-key-zbcard_"] [data-testid="stElementContainer"]:has([data-testid="stPageLink"]){margin-top:auto}
 [class*="st-key-zbcard_"] [data-testid="stPageLink"] a{padding:0!important;min-height:0!important}
-[class*="st-key-zbcard_"] [data-testid="stPageLink"] p{font-size:12px!important;color:var(--purple-l)!important}
-[class*="st-key-zbcard_"] [data-testid="stPageLink"] [data-testid="stIconMaterial"]{font-size:15px!important;color:var(--purple-l)!important}
-.zb-card-h{font-family:'Syne',sans-serif;font-weight:700;font-size:15px;color:var(--text);margin-bottom:6px}
-.zb-card-b{font-size:13px;color:var(--dim);line-height:1.5}
+[class*="st-key-zbcard_"] [data-testid="stPageLink"] p{font-size:13px!important;font-weight:700!important;color:var(--purple)!important}
+[class*="st-key-zbcard_"] [data-testid="stPageLink"] [data-testid="stIconMaterial"]{font-size:15px!important;color:var(--purple)!important}
+[class*="st-key-zbcard_"] [data-testid="stPageLink"] a:hover{background:transparent!important}
+.zb-card-h{font-family:var(--display);font-weight:700;font-size:15px;color:var(--ink);margin-bottom:6px}
+.zb-card-b{font-size:13px;color:var(--muted);line-height:1.5}
 .zb-card-b span{font-size:12px}
-.zb-big{font-family:'Syne',sans-serif;font-size:26px;color:var(--text);margin-right:4px}
+.zb-big{font-family:var(--display);font-size:26px;color:var(--ink);margin-right:4px}
 
 /* review */
 .zb-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:14px 0 18px}
-.zb-tiles div{padding:14px 16px;border-radius:12px;background:var(--s2);border:1px solid var(--border)}
-.zb-tiles b{display:block;font-family:'Syne',sans-serif;font-size:26px;font-weight:800;color:var(--text);line-height:1.05}
-.zb-tiles i{font-style:normal;font-size:12px;color:var(--dim)}
-[data-testid="stImage"] img{border-radius:6px;box-shadow:0 12px 36px rgba(0,0,0,.5)}
+.zb-tiles div{padding:14px 16px;border-radius:14px;background:#fff;border:1px solid var(--border);
+  border-top:4px solid var(--cloud-blue);box-shadow:var(--shadow)}
+.zb-tiles div:nth-child(4n+2){border-top-color:var(--cloud-pink)}
+.zb-tiles div:nth-child(4n+3){border-top-color:var(--cloud-green)}
+.zb-tiles div:nth-child(4n+4){border-top-color:var(--cloud-purple)}
+.zb-tiles b{display:block;font-family:var(--body);font-variant-numeric:tabular-nums;font-size:26px;font-weight:800;color:var(--ink);line-height:1.05}
+.zb-tiles i{font-style:normal;font-size:12.5px;color:var(--muted)}
+[data-testid="stImage"] img{border-radius:6px;box-shadow:0 10px 30px -12px rgba(13,38,50,.45);border:1px solid var(--border)}
 </style>
 """
 

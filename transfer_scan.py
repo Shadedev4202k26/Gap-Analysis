@@ -359,25 +359,25 @@ def now_text():
 
 _CSS = """
 <style>
-.ts-banner{border-radius:14px;padding:18px 22px;margin:6px 0 14px;font-family:'Inter',sans-serif}
+.ts-banner{border-radius:14px;padding:18px 22px;margin:6px 0 14px;font-family:'Segoe UI',sans-serif}
 .ts-banner b{display:block;font-size:26px;font-weight:800;letter-spacing:-.3px}
 .ts-banner span{font-size:14px;opacity:.9;word-break:break-all}
-.ts-ok{background:rgba(34,197,94,.18);border:2px solid #22C55E;color:#BBF7D0}
-.ts-dupe{background:rgba(234,179,8,.16);border:2px solid #EAB308;color:#FEF08A}
-.ts-bad{background:rgba(239,68,68,.16);border:2px solid #EF4444;color:#FECACA}
-.ts-idle{background:rgba(148,163,184,.10);border:2px dashed rgba(148,163,184,.4);color:#CBD5E1}
+.ts-ok{background:#E3FBDC;border:2px solid #1D8A10;color:#14501B}
+.ts-dupe{background:#FFF9B8;border:2px solid #C98400;color:#8A5A00}
+.ts-bad{background:#FFE4DF;border:2px solid #D11800;color:#7A1100}
+.ts-idle{background:#fff;border:2px dashed #C3B9D0;color:#56626A}
 .ts-row{display:flex;gap:12px;align-items:center;padding:9px 14px;border-radius:9px;margin-bottom:5px;
-    font-family:'JetBrains Mono',monospace;font-size:13px;border:1px solid rgba(148,163,184,.25)}
+    font-family:Consolas,'Courier New',monospace;font-size:13px;border:1px solid #DDD6E6}
 .ts-row i{font-style:normal;font-family:'Inter',sans-serif;font-size:13px;opacity:.85;margin-left:auto;text-align:right}
-.ts-row.got{background:rgba(34,197,94,.20);border-color:#22C55E}
-.ts-row.extra{background:rgba(239,68,68,.16);border-color:#EF4444}
-.ts-row.dupe{background:rgba(234,179,8,.16);border-color:#EAB308}
+.ts-row.got{background:#E3FBDC;border-color:#1D8A10}
+.ts-row.extra{background:#FFE4DF;border-color:#D11800}
+.ts-row.dupe{background:#FFF9B8;border-color:#C98400}
 .ts-row.gone{opacity:.5;border-style:dashed}
 .ts-row.gone b{font-weight:400;text-decoration:line-through}
 .ts-pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;
-    font-family:'Inter',sans-serif;border:1px solid rgba(148,163,184,.4);color:#CBD5E1}
-.ts-pill.go{border-color:#22C55E;color:#BBF7D0;background:rgba(34,197,94,.14)}
-.ts-pill.mid{border-color:#EAB308;color:#FEF08A;background:rgba(234,179,8,.12)}
+    font-family:'Segoe UI',sans-serif;border:1px solid #C3B9D0;color:#33404A}
+.ts-pill.go{border-color:#1D8A10;color:#14501B;background:#E3FBDC}
+.ts-pill.mid{border-color:#C98400;color:#8A5A00;background:#FFF9B8}
 </style>
 """
 

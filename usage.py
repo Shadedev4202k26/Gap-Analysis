@@ -195,17 +195,17 @@ def settings_view(tz_name, stores, tools):
                 axis=alt.Axis(orient="top", labelAngle=-30, labelLimit=160,
                               labelOverlap=False, labelFontSize=12)),
         y=alt.Y("store:N", sort=store_order, title=None))
-    heat = base.mark_rect(stroke="#0b1020", strokeWidth=2).encode(
+    heat = base.mark_rect(stroke="#F5F2F9", strokeWidth=2).encode(
         color=alt.condition("datum.n > 0",
                             alt.Color("n:Q", title=measure, legend=alt.Legend(format="d"),
                                       scale=alt.Scale(scheme="purples")),
-                            alt.value("rgba(255,255,255,0.04)")),
+                            alt.value("#EAE4F1")),
         tooltip=[alt.Tooltip("store:N", title="Store"), alt.Tooltip("tool:N", title="Tool"),
                  alt.Tooltip("n:Q", title=measure)])
     top = max(int(counts["n"].max()), 1)
     labels = base.mark_text(fontSize=13, fontWeight="bold").encode(
         text=alt.condition("datum.n > 0", "n:Q", alt.value("")),
-        color=alt.condition(f"datum.n > {top / 2}", alt.value("white"), alt.value("#1e1b4b")))
+        color=alt.condition(f"datum.n > {top / 2}", alt.value("white"), alt.value("#14181B")))
     st.altair_chart((heat + labels).properties(height=34 * len(store_order) + 40),
                     use_container_width=True)
 
@@ -220,9 +220,9 @@ def settings_view(tz_name, stores, tools):
             x=alt.X("n:Q", title=None, axis=None,           # room for the biggest number
                     scale=alt.Scale(domain=[0, int(totals["n"].max() * 1.12) + 1])),
             tooltip=[alt.Tooltip("store:N", title="Store"), alt.Tooltip("n:Q", title=measure)])
-        chart = (bar.mark_bar(color="#8b5cf6", cornerRadiusEnd=4, height=20)
+        chart = (bar.mark_bar(color="#7A06AE", cornerRadiusEnd=4, height=20)
                  + bar.mark_text(align="left", dx=6, fontSize=13, fontWeight="bold",
-                                 color="#e5e7eb").encode(text="n:Q"))
+                                 color="#14181B").encode(text="n:Q"))
         st.altair_chart(chart.properties(height=30 * len(totals) + 20),
                         use_container_width=True)
 
