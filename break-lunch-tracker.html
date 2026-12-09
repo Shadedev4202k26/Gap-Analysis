@@ -11,11 +11,11 @@
 <title>Break &amp; Lunch Tracker</title>
 <style>
   :root{
-    --bg:#F2F0EC; --surface:#FFFFFF; --ink:#1C2230; --muted:#6B7280;
-    --line:#E4E1DA; --ok:#1F9D5B; --ok-soft:#DCF1E6; --warn:#E8920C;
+    --bg:#F5F2F9; --surface:#FFFFFF; --ink:#14181B; --muted:#56626A;
+    --line:#DDD6E6; --ok:#1F9D5B; --ok-soft:#DCF1E6; --warn:#E8920C;
     --warn-soft:#FBEAD0; --over:#C13B3B; --over-soft:#F6DEDE;
-    --lunch:#4F5BD5; --lunch-soft:#E5E7FB;
-    --shadow:0 1px 2px rgba(28,34,48,.06),0 8px 24px rgba(28,34,48,.06);
+    --lunch:#7A06AE; --lunch-soft:#F3E2FB;
+    --shadow:0 1px 2px rgba(13,38,50,.08),0 8px 24px rgba(13,38,50,.08);
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
   html,body{margin:0}
@@ -68,7 +68,7 @@
   .btn-x:active{background:#F2F0EC}
   .btn-x.small{width:36px; height:36px; font-size:18px}
   .slots{display:flex; flex-direction:column; gap:8px}
-  .slot{display:flex; align-items:center; gap:10px; flex-wrap:wrap; border:1px solid var(--line); border-radius:12px; padding:10px; background:#FBFAF8}
+  .slot{display:flex; align-items:center; gap:10px; flex-wrap:wrap; border:1px solid var(--line); border-radius:12px; padding:10px; background:#FAF8FC}
   .slot-tag{font-size:13px; font-weight:800; padding:6px 10px; border-radius:8px; white-space:nowrap}
   .slot.lunch .slot-tag{background:var(--lunch-soft); color:#3A45B0}
   .slot.break .slot-tag{background:var(--ok-soft); color:#0F6E3E}
@@ -94,7 +94,7 @@
   .add-slot-row{display:flex; gap:8px; margin-top:10px}
   .t-input{font-family:inherit; font-size:15px; padding:8px; border:1px solid var(--line); border-radius:9px; background:#fff; color:var(--ink)}
   .name-edit{font-size:19px; font-weight:800; border:1px solid transparent; background:transparent; border-radius:9px; padding:6px 8px; width:100%; font-family:inherit; color:var(--ink); letter-spacing:-.01em}
-  .name-edit:focus{outline:none; background:#FBFAF8; border-color:var(--line)}
+  .name-edit:focus{outline:none; background:#FAF8FC; border-color:var(--line)}
 
   /* Schedule */
   .s-card{background:var(--surface); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow); padding:14px; margin-bottom:10px; display:flex; align-items:center; gap:14px}
@@ -116,16 +116,16 @@
   /* forms */
   form.add{background:var(--surface); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow); padding:14px; margin-bottom:20px}
   label{display:block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 5px 2px}
-  input.text{width:100%; font-size:18px; padding:13px; border:1px solid var(--line); border-radius:11px; background:#FBFAF8; color:var(--ink); font-family:inherit; margin-bottom:14px}
+  input.text{width:100%; font-size:18px; padding:13px; border:1px solid var(--line); border-radius:11px; background:#FAF8FC; color:var(--ink); font-family:inherit; margin-bottom:14px}
   input.text:focus{outline:2px solid var(--ink); outline-offset:1px; border-color:transparent}
   .shift-grid{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px}
-  .shift{display:flex; flex-direction:column; align-items:flex-start; text-align:left; gap:2px; border:1px solid var(--line); background:#FBFAF8; border-radius:12px; padding:11px 12px; cursor:pointer; font-family:inherit}
+  .shift{display:flex; flex-direction:column; align-items:flex-start; text-align:left; gap:2px; border:1px solid var(--line); background:#FAF8FC; border-radius:12px; padding:11px 12px; cursor:pointer; font-family:inherit}
   .shift .st{font-size:15px; font-weight:800}
   .shift .sd{font-size:12px; font-weight:600; color:var(--muted)}
   .shift.sel{background:var(--ink); border-color:var(--ink)}
   .shift.sel .st{color:#fff} .shift.sel .sd{color:rgba(255,255,255,.75)}
   .sched-fields{display:flex; flex-direction:column; gap:8px; margin-bottom:14px}
-  .fld{display:flex; align-items:center; justify-content:space-between; gap:10px; background:#FBFAF8; border:1px solid var(--line); border-radius:11px; padding:9px 12px}
+  .fld{display:flex; align-items:center; justify-content:space-between; gap:10px; background:#FAF8FC; border:1px solid var(--line); border-radius:11px; padding:9px 12px}
   .fld span{font-size:14px; font-weight:700; color:var(--ink)}
   .fld .t-input{margin:0}
   .btn-add{width:100%; background:var(--ok); color:#fff; font-weight:700; font-size:17px; padding:14px; border-radius:11px; border:none; cursor:pointer; font-family:inherit}
@@ -150,7 +150,7 @@
   .who-title{font-size:17px; font-weight:800; margin-bottom:4px}
   .who-sub{font-size:13px; color:var(--muted); font-weight:600; margin-bottom:14px}
   .who-list{display:flex; flex-direction:column; gap:8px; max-height:50vh; overflow-y:auto; margin-bottom:12px}
-  .who-list button{font-family:inherit; font-size:17px; font-weight:700; text-align:left; padding:14px; border-radius:12px; border:1px solid var(--line); background:#FBFAF8; color:var(--ink); cursor:pointer}
+  .who-list button{font-family:inherit; font-size:17px; font-weight:700; text-align:left; padding:14px; border-radius:12px; border:1px solid var(--line); background:#FAF8FC; color:var(--ink); cursor:pointer}
   .who-list button:active{background:#EDEAE3}
   .who-msg{font-size:14px; color:var(--muted); font-weight:600; line-height:1.45; padding:6px 2px 14px}
   .who-new{border-top:1px solid var(--line); padding-top:12px; margin-bottom:12px}

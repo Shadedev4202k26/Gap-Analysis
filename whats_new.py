@@ -255,9 +255,9 @@ UPDATES = [
 ]
 
 CSS = """<style>
-.zb-new-hl{border:2px solid #f59e0b;background:rgba(245,158,11,.14);border-radius:12px;
+.zb-new-hl{border:2px solid #111;background:#FFF9B8;border-radius:12px;
   padding:14px 16px;margin:2px 0 14px}
-.zb-new-hl .zb-new-tag{display:inline-block;background:#f59e0b;color:#1a1204;font-weight:800;
+.zb-new-hl .zb-new-tag{display:inline-block;background:#FDE904;border:2px solid #111;color:#111;font-weight:800;
   font-size:11px;letter-spacing:.08em;text-transform:uppercase;border-radius:6px;
   padding:2px 8px;margin-bottom:6px}
 .zb-new-hl h4{margin:0 0 6px;font-size:1.15rem}
