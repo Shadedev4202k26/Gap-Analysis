@@ -39,6 +39,7 @@ import time
 import requests
 import streamlit as st
 
+import balance_report
 import deals as deals_mod
 import live_stock
 
@@ -396,16 +397,19 @@ def products(df, deals):
                              "brand": brand_of(name).lower(), "kind": kind_of(rec.get("Category"), name),
                              "totals": [],
                              "type": r["type"], "thc": r["thc"], "price": r["price"],
-                             "group": grp, "rooms": set(), "qty": 0.0, "labs": [],
+                             "group": grp, "rooms": set(), "qty": 0.0, "by_room": {}, "labs": [],
                              "deal": d.text if d else "",
                              "ppg": per_gram(name, r["price"]),
                              "dtype": dutchie_type(rec.get("Strain")),
                              "infused": bool(LOW_GRADE.search(f'{name} {rec.get("Category", "")}'))}
         p["rooms"].add(str(rec.get("Room", "")))
         try:
-            p["qty"] += float(rec.get("Available") or 0)
+            have = float(rec.get("Available") or 0)
         except ValueError:
-            pass
+            have = 0.0
+        p["qty"] += have
+        room = str(rec.get("Room", ""))
+        p["by_room"][room] = p["by_room"].get(room, 0.0) + have
         if has_lab:
             raw = parse_lab(rec.get("Terpenes"))
             if raw:
@@ -754,9 +758,27 @@ def type_warning(p, usual):
     return ""
 
 
-def _card(label, p, m, src, target, like, photo="", hot="", note="", shelf="", warn="", back="", because=""):
-    out_front = any(r in OUT_FRONT for r in p["rooms"])
-    where = "Out front" if out_front else "Vault only"
+def has_curbside(store):
+    return "Curbside Room" in balance_report.ROOMS.get(store, balance_report.ROOMS_DEFAULT)
+
+
+def stock_line(p, curbside=False):
+    """Where a match is and how many. A store with a curbside department sees
+    the Sales Floor and Curbside counts on their own (and the vaults', when
+    they hold any), never one "Out front" total."""
+    if not curbside:
+        out_front = any(r in OUT_FRONT for r in p["rooms"])
+        return f'{"Out front" if out_front else "Vault only"} ({p["qty"]:g} on hand)'
+    by = p["by_room"]
+    vault = sum(n for r, n in by.items() if r not in OUT_FRONT)
+    parts = [f'Sales Floor {by.get("Sales Floor", 0):g}', f'Curbside {by.get("Curbside Room", 0):g}']
+    if vault:
+        parts.append(f"Vault {vault:g}")
+    return " · ".join(parts) + " on hand"
+
+
+def _card(label, p, m, src, target, like, photo="", hot="", note="", shelf="", warn="", back="", because="",
+          curbside=False):
     tag, col = SOURCE[src]
     deal = (f'<div style="margin-top:6px;font-size:12.5px;color:#D11800;font-weight:600">🔥 {_esc(p["deal"])}</div>'
             if p["deal"] else "")
@@ -769,7 +791,6 @@ def _card(label, p, m, src, target, like, photo="", hot="", note="", shelf="", w
     if warn:
         deal = (f'<div style="margin-top:6px;font-size:12.5px;color:#8A5A00;font-weight:600">⚠ {_esc(warn)}</div>'
                 + deal)
-    qty = f'{p["qty"]:g}'
     pic = (f'<img src="{_esc(photo)}" alt="" loading="lazy" style="width:76px;height:76px;object-fit:cover;'
            f'border-radius:10px;background:#fff;flex:none">' if photo else
            '<div style="width:76px;height:76px;border-radius:10px;flex:none;display:flex;align-items:center;'
@@ -786,7 +807,7 @@ def _card(label, p, m, src, target, like, photo="", hot="", note="", shelf="", w
       <div style="font-size:12px;color:#56626A;margin-top:4px">
         <span style="color:{col}">{tag}</span> · {_esc((p["dtype"] or "no type").title())} · THC {_esc(p["thc"] or "—")} ·
         {f'Terpenes {p["total"]:.1f}% · ' if p.get("total") else ""}
-        {_esc(p["price"] or "—")}{" · " + _esc(shelf) if shelf else ""} · {where} ({qty} on hand)</div>{deal}</div></div>"""
+        {_esc(p["price"] or "—")}{" · " + _esc(shelf) if shelf else ""} · {_esc(stock_line(p, curbside))}</div>{deal}</div></div>"""
     # One line, no indents: Markdown reads an indented line after a <style> tag as code.
     return " ".join(line.strip() for line in html.splitlines())
 
@@ -935,7 +956,9 @@ def results(target, key, like="", exclude=None, stores=(), store="", ttype=None,
                        help="Price per gram compared with the rest of its category at this "
                             "store. A brand or product search starts at its own level and up.")
     c4, c5, c6, c7 = st.columns(4, vertical_alignment="center")
-    front = c4.toggle("Out front only", value=True, key=f"{key}_front")
+    curbside = has_curbside(store)
+    front = c4.toggle("Sales Floor or Curbside only" if curbside else "Out front only",
+                      value=True, key=f"{key}_front")
     deal_only = c5.toggle("On deal", key=f"{key}_deal")
     with_low = c6.toggle("Include infused & shake", value=infused, key=f"{key}_low",
                          help="Infused, ground, shake and trim: usually cheaper, and their "
@@ -995,7 +1018,8 @@ def results(target, key, like="", exclude=None, stores=(), store="", ttype=None,
                 + "".join(_card(label, p, m, src, target, like, pics.get(p["name"], ""),
                                 _sold(p, units, days) if p["name"] in hot else "", notes.get(p["name"], ""),
                                 shelf_of(p, scuts) or "", type_warning(p, usual.get(p["skey"])),
-                                _back(p["name"], back) if p["name"] in back else "", reasons.get(p["name"], ""))
+                                _back(p["name"], back) if p["name"] in back else "", reasons.get(p["name"], ""),
+                                curbside)
                           for s, p, m, src, label in ranked[:SHOW]),
                 unsafe_allow_html=True)
 
