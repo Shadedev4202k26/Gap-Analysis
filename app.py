@@ -70,6 +70,7 @@ import transfer_names
 import transfer_scan
 import usage
 import ziggy
+import holiday
 import terp_match
 
 try:
@@ -100,7 +101,7 @@ def _fresh_local_modules():
     import importlib
     import sys
     for name in ("live_stock", "stock_filter", "aging", "deals", "deal_store", "sale_badges", "preroll_layout", "preroll_tags", "combine_tags",
-                 "build_dual", "build_split", "break_store", "naming", "manifest_store", "scan_store", "strain_cache", "transfer_names", "transfer_scan", "support", "shell", "ziggy", "whats_new", "usage", "studio",
+                 "build_dual", "build_split", "break_store", "naming", "manifest_store", "scan_store", "strain_cache", "transfer_names", "transfer_scan", "support", "shell", "ziggy", "holiday", "whats_new", "usage", "studio",
                  "terp_match", "crossword_data", "crossword_gen", "hangman_data"):
         mod = sys.modules.get(name)
         path = getattr(mod, "__file__", None)
@@ -3283,6 +3284,8 @@ def _settings_deal_check(db, stored):
 st.markdown(shell.CSS, unsafe_allow_html=True)
 st.markdown(studio.CSS, unsafe_allow_html=True)
 st.markdown(ziggy.CSS, unsafe_allow_html=True)
+if holiday.on():                 # December only: the sleigh flight (holiday.py)
+    st.markdown(holiday.css(), unsafe_allow_html=True)
 if studio.on_cloud():
     st.markdown(studio.CLOUD_CSS, unsafe_allow_html=True)
 
