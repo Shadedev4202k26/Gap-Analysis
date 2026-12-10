@@ -41,6 +41,7 @@ import aging
 import build_dual
 import whats_new
 import ziggy
+import holiday
 
 _deps = {}
 
@@ -389,7 +390,7 @@ def context_bar(mark_html, current, title="", eyebrow=""):
                         + f'<h1>{html.escape(title)}</h1></div>', unsafe_allow_html=True)
         # Ziggy's run across the bar to the wordmark (ziggy.py) — absolute,
         # so it takes no room in the row.
-        st.markdown(ziggy.HTML, unsafe_allow_html=True)
+        st.markdown(ziggy.HTML + holiday.html(), unsafe_allow_html=True)
         # Smilez × Ziggy, at the right end of the bar: the two names side by side.
         # Clicking Ziggy's bubble plays the run again (ziggy.replay_bubble).
         st.markdown(f'{ziggy.REPLAY_INPUT}<span class="zb-ctxmark" aria-label="Smilez × ZiggyBot">'
