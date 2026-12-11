@@ -811,9 +811,37 @@ BULK_DEALS = [
 ]
 
 
+# The same offers by product family, for typed tags (see _typed_offer).
+TYPED_BULK = {
+    "preroll": ("BUY 5", "15% OFF"), "infused preroll": ("BUY 5", "15% OFF"),
+    "flower": ("BUY 5", "15% OFF"), "edible": ("BUY 10", "15% OFF"),
+    "concentrate": ("BUY 10G", "15% OFF"), "510 cart": ("BUY 10G", "15% OFF"),
+    "disposable cart": ("BUY 10G", "15% OFF"),
+}
+
+
 # A pack size the buy-5 offer cannot apply to: only two may go in one
 # transaction, so the tag must not advertise five.
 TOO_BIG = re.compile(r"\b28\s*g\b|\b1\s*oz\b|\bounce\b", re.I)
+
+
+def _typed_offer(row):
+    """The bulk offer's lines for a typed Custom tag, which has no category: the
+    preroll size it was typed on, or a product word on its brand line, says what
+    it is. None when nothing says, or when the two disagree (a "Cart" typed on a
+    preroll size)."""
+    brand = row.get("brand", "")
+    if re.search(r"shake", brand, re.I):
+        return None
+    word = _family(CATEGORY_FAMILY, brand)
+    fams = set(row.get("family_hint") or ())
+    if word:
+        said = {"510 cart", "disposable cart"} if word == "disposable cart" else {word}
+        if fams and not said & fams:
+            return None
+        fams = fams or said
+    offers = {TYPED_BULK[f] for f in fams}
+    return offers.pop() if len(offers) == 1 else None
 
 
 def bulk_for(row):
@@ -831,6 +859,9 @@ def bulk_for(row):
     if TOO_BIG.search(f"{row.get('product', '')} {row.get('brand', '')}"):
         return None
     cat = row.get("category", "")
+    if row.get("typed"):
+        lines = _typed_offer(row)
+        return {"tiers": list(lines), "bulk": True} if lines else None
     for pattern, lines in BULK_DEALS:
         if pattern.search(cat):
             return {"tiers": list(lines), "bulk": True}
