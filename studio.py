@@ -77,6 +77,7 @@ FORMATS = {
 }
 TYPES = ["sativa", "hybrid", "indica"]
 TYPE_ORDER = TYPES
+PREROLL_FMTS = ("pr35", "pr4")
 
 
 @st.cache_data(show_spinner=False)
@@ -608,8 +609,6 @@ def _source_rows():
         return ss.get("zb_rows") or []
     if src == "live":
         return ss.get("zb_live_rows") or []
-    if src == "handoff":
-        return ss.get("zb_handoff_rows") or []
     return []
 
 
@@ -633,7 +632,8 @@ def _decorated(fmt, ctx):
         for f in ("brand", "strain", "thc", "price"):
             if str(r.get(f, "")).strip().lower() == "nan":
                 r[f] = ""
-    if fmt == "hook" and _deps.get("fix_outdoor"):
+    # On every tag style: a tag moved to another style must keep its price.
+    if _deps.get("fix_outdoor"):
         _deps["fix_outdoor"](rows)
     # Sale bubbles off means no bubble of any kind — weekly, standing bulk or
     # shelf. Leaving the standing ones on made the switch look broken.
@@ -874,17 +874,7 @@ GLYPH = {
     "live": '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.7-5.6M20 12a8 8 0 0 1-13.7 5.6"/><path d="M18 3v4h-4M6 21v-4h4"/></svg>',
     "csv": '<svg viewBox="0 0 24 24"><path d="M14 2.8H6.8a1.8 1.8 0 0 0-1.8 1.8v14.8a1.8 1.8 0 0 0 1.8 1.8h10.4a1.8 1.8 0 0 0 1.8-1.8V7.6Z"/><path d="M14 2.8v4.8h5"/></svg>',
     "hand": '<svg viewBox="0 0 24 24"><path d="M11 4.8H5.6a1.8 1.8 0 0 0-1.8 1.8v11.8a1.8 1.8 0 0 0 1.8 1.8h11.8a1.8 1.8 0 0 0 1.8-1.8V13"/><path d="M17.6 3.4a1.9 1.9 0 0 1 2.7 2.7L12.6 13.8l-3.6 1 1-3.6Z"/></svg>',
-    "handoff": '<svg viewBox="0 0 24 24"><path d="M4 12h13M12 6l6 6-6 6"/></svg>',
 }
-
-
-def _handoff_waiting():
-    ss = st.session_state
-    for target in ("hook", "preroll"):
-        rows = ss.get(f"handoff_{target}")
-        if rows:
-            return rows, ss.get(f"handoff_{target}_from", "the other builder")
-    return None, None
 
 
 def _footer(back_label, on_back, summary, next_label, on_next, next_ok=True, key="s"):
@@ -1117,10 +1107,9 @@ def _step1(ctx):
 
     st.markdown('<div class="zb-h2">Where do the products come from?</div>',
                 unsafe_allow_html=True)
-    waiting, frm = _handoff_waiting()
     live_at = _live(ctx) if src == "live" else live_stock.latest(_deps["init_db"](), ctx["store"])
     live_at = live_at[1] if isinstance(live_at, tuple) else live_at
-    c0, c1, c2, c3 = st.columns(4, gap="small")
+    c0, c1, c2 = st.columns(3, gap="small")
     with c0:
         sub = f"Updated {live_stock.when(live_at)}" if live_at else "Not set up yet"
         if _option("live", "Live stock", sub, src == "live", GLYPH["live"], disabled=not live_at):
@@ -1133,14 +1122,6 @@ def _step1(ctx):
     with c2:
         if _option("hand", "Type them by hand", "One-off tags", src == "hand", GLYPH["hand"]):
             start_custom()
-    with c3:
-        sub = f"{len(waiting)} tags from {frm}" if waiting else "Nothing waiting"
-        if _option("handoff", "Handed over", sub, src == "handoff", GLYPH["handoff"],
-                   disabled=not waiting):
-            ss.update(zb_src="handoff", zb_handoff_rows=[dict(r) for r in waiting],
-                      zb_sel={i: 1 for i in range(len(waiting))}, zb_edit={},
-                      zb_grid_v=ss.get("zb_grid_v", 0) + 1)
-            st.switch_page(_page("studio"))
 
     o1, o2, o3 = st.columns(3, gap="small")
     _setting(o1, "zb_mix", False, "Mix types on one page", MIX_HELP,
@@ -1183,12 +1164,11 @@ def _step1(ctx):
             st.markdown(
                 f'<div class="zb-loaded">✓ <b>{len(rows):,}</b> products from '
                 f'<code>{esc(ss.get("zb_inv_name", ""))}</code>'
-                + (f' · {n_out} outdoor at the fixed price' if n_out and fmt == "hook" else "")
+                + (f' · {n_out} outdoor at the fixed price' if n_out else "")
                 + '</div>', unsafe_allow_html=True)
         ready = bool(rows)
     fmt_l = ("Split tag · " if _mix() == SPLIT else "") + FORMATS[ss["zb_fmt"]]["label"]
-    src_l = {"live": "Live stock", "csv": "Import CSV", "hand": "Typed by hand",
-             "handoff": "Handed over"}[src]
+    src_l = {"live": "Live stock", "csv": "Import CSV", "hand": "Typed by hand"}[src]
 
     def nxt():
         if ss.get("zb_changed_only") and ctx["prev"] is not None:
@@ -1217,6 +1197,7 @@ def _step2(ctx):
 
     left, right = st.columns([13, 10], gap="large")
     with left:
+        _format_pick()
         if ss.get("zb_changed_only") and ctx["prev"] is not None and ctx["week"] \
                 and not any(r["_changed"] for r in rows):
             st.success(f"**No tags change at {ctx['store']}** in "
@@ -1476,7 +1457,9 @@ def _split_size():
     ss = st.session_state
 
     def keep():
-        if ss.get("zb_split_w"):
+        # Only while split is still picked: this control can fire once more on
+        # the click that leaves Split tag, and put the tags back on a preroll size.
+        if ss.get("zb_split") and ss.get("zb_split_w"):
             ss["zb_fmt"] = ss["zb_split_w"]
     ss["zb_split_w"] = ss["zb_fmt"]
     st.segmented_control("Split tag size", ["pr35", "pr4"], key="zb_split_w",
@@ -1484,14 +1467,26 @@ def _split_size():
 
 
 def _format_pick():
-    """Step 1's format cards as one row, for the typing screen."""
+    """Step 1's format cards as one row, on Pick tags and Review & print, so a
+    batch made in the wrong tag style moves to the right one with its picks,
+    edits and quantities. Prices and deals are worked out again from the same
+    products; nobody picks them."""
     ss = st.session_state
 
     def keep():
-        if ss.get("zb_fmt_w"):
-            _pick_format(ss["zb_fmt_w"])
+        if not ss.get("zb_fmt_w"):
+            return
+        was = ss["zb_fmt"]
+        _pick_format(ss["zb_fmt_w"])
+        # A tag typed on a preroll size is a preroll, and has no category to say
+        # so once it moves to a hook tag. Remember it, so its deal moves with it.
+        typed = ss.get("zb_hand_saved")
+        if (ss.get("zb_src") == "hand" and typed is not None
+                and was in PREROLL_FMTS and ss["zb_fmt"] not in PREROLL_FMTS):
+            ss["zb_hand_prerolls"] = {(r["brand"], r["strain"]) for r in _typed(typed)}
     ss["zb_fmt_w"] = SPLIT if _mix() == SPLIT else ss["zb_fmt"]
-    st.segmented_control("Tag", list(FORMATS) + [SPLIT], key="zb_fmt_w", on_change=keep,
+    st.segmented_control("Tag style: pick another and your tags move to it",
+                         list(FORMATS) + [SPLIT], key="zb_fmt_w", on_change=keep,
                          format_func=lambda k: "Split tag" if k == SPLIT
                          else FORMATS[k]["label"])
     if _mix() == SPLIT:
@@ -1517,6 +1512,48 @@ def _own_deal(price, sale, bubble):
     elif sale:
         deal["_price"] = sale
     return deal
+
+
+def _typed(table):
+    """The typing table's filled lines as tag rows, one per tag, without deals."""
+    rows = []
+    # Rows added past the first 6 arrive with every cell blank (NaN), Qty
+    # included: blank text is "", and a blank Qty means 1 like the starting rows.
+    for _, r in table.iterrows():
+        r = {k: (None if pd.isna(v) else v) for k, v in r.items()}
+        if not any(str(r[c] or "").strip() for c in ("Brand line", "Strain", "THC", "Price")):
+            continue
+        row = {"brand": str(r["Brand line"] or "").strip(),
+               "strain": str(r["Strain"] or "").strip(),
+               "thc": str(r["THC"] or "").strip(), "price": str(r["Price"] or "").strip(),
+               "type": r["Type"] if r["Type"] in TYPES else "hybrid"}
+        own = _own_deal(row["price"], r.get("Sale price"), r.get("Bubble"))
+        if own:
+            row["price"] = row["price"] or own.pop("_price", "")
+            if own:
+                row["own_deal"] = own
+        qty = 1 if r["Qty"] is None else int(r["Qty"])
+        rows.extend(dict(row) for _ in range(qty))
+    return rows
+
+
+def _hand_rows(table, fmt, ctx):
+    """Typed tags with their deals worked out for this tag style."""
+    ss = st.session_state
+    rows = _typed(table)
+    moved = ss.get("zb_hand_prerolls") or set()
+    for r in rows:
+        # Typed tags carry no category; on a preroll format they are prerolls,
+        # and stay prerolls when moved to a hook tag.
+        if fmt in PREROLL_FMTS or (r["brand"], r["strain"]) in moved:
+            r["family_hint"] = sorted(deals_mod.PREROLLS)
+    if ss.get("zb_bubbles", True) and ctx["deals"]:
+        deals_mod.attach(rows, ctx["deals"])
+    for r in rows:
+        if r.get("own_deal"):           # typed on purpose, so it prints either way
+            r["deal"] = dict(r["own_deal"])
+        r["_kind"] = _deal_kind(r.get("deal"))
+    return rows
 
 
 def _step2_hand(ctx):
@@ -1557,36 +1594,8 @@ def _step2_hand(ctx):
             st.caption("**Split tags pair up row by row:** rows 1 and 2 share a tag, "
                        "then 3 and 4. A Qty of 2 puts the same strain on both halves.")
     fmt, mix = ss["zb_fmt"], _mix()
-    rows = []
-    # Rows added past the first 6 arrive with every cell blank (NaN), Qty
-    # included: blank text is "", and a blank Qty means 1 like the starting rows.
-    for _, r in out.iterrows():
-        r = {k: (None if pd.isna(v) else v) for k, v in r.items()}
-        if not any(str(r[c] or "").strip() for c in ("Brand line", "Strain", "THC", "Price")):
-            continue
-        row = {"brand": str(r["Brand line"] or "").strip(),
-               "strain": str(r["Strain"] or "").strip(),
-               "thc": str(r["THC"] or "").strip(), "price": str(r["Price"] or "").strip(),
-               "type": r["Type"] if r["Type"] in TYPES else "hybrid"}
-        own = _own_deal(row["price"], r.get("Sale price"), r.get("Bubble"))
-        if own:
-            row["price"] = row["price"] or own.pop("_price", "")
-            if own:
-                row["own_deal"] = own
-        qty = 1 if r["Qty"] is None else int(r["Qty"])
-        rows.extend(dict(row) for _ in range(qty))
-    if fmt in ("pr35", "pr4"):
-        # Typed tags carry no category; on a preroll format they are prerolls.
-        for r in rows:
-            r["family_hint"] = sorted(deals_mod.PREROLLS)
-    if ss.get("zb_bubbles", True) and ctx["deals"]:
-        deals_mod.attach(rows, ctx["deals"])
-    for r in rows:
-        if r.get("own_deal"):           # typed on purpose, so it prints either way
-            r["deal"] = dict(r["own_deal"])
-        r["_kind"] = _deal_kind(r.get("deal"))
-    ss["zb_hand_rows"] = rows
     ss["zb_hand_saved"] = out.reset_index(drop=True)
+    rows = _hand_rows(ss["zb_hand_saved"], fmt, ctx)
     with right:
         _preview(rows, fmt, mix)
     _step2_footer(rows, fmt, mix, ctx)
@@ -1596,7 +1605,7 @@ def _new_batch():
     """Clear every pick, edit and typed row, and start again at step 1."""
     ss = st.session_state
     ss.update(zb_sel={}, zb_edit={}, zb_grid_v=ss.get("zb_grid_v", 0) + 1)
-    for k in ("zb_hand_seed", "zb_hand_saved", "zb_hand_back", "zb_hand_rows"):
+    for k in ("zb_hand_seed", "zb_hand_saved", "zb_hand_back", "zb_hand_prerolls"):
         ss.pop(k, None)
     _bubbles_on()
     _go(1)
@@ -1618,9 +1627,11 @@ def _confirm_new_batch():
 
 def _step3(ctx):
     ss = st.session_state
+    _format_pick()
     fmt, mix = ss["zb_fmt"], _mix()
     if ss.get("zb_src") == "hand":
-        chosen = ss.get("zb_hand_rows") or []
+        typed = ss.get("zb_hand_saved")
+        chosen = _hand_rows(typed, fmt, ctx) if typed is not None else []
     else:
         chosen = _chosen(_decorated(fmt, ctx))
     if not chosen:
