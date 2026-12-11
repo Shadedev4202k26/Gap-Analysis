@@ -1853,6 +1853,13 @@ CSS = """
   .zb-foot-sum{white-space:normal}}
 .st-key-zbfoot button:disabled{opacity:.45!important;box-shadow:none!important}
 
+/* the tag style row: its four buttons go on a second line where they don't fit
+   side by side, as beside the sheet preview on a small screen. Streamlit would
+   scroll them sideways instead, which hid Preroll 4" and Split tag. */
+.st-key-zb_fmt_w [data-testid="stButtonGroup"] > div{flex-wrap:wrap!important;gap:6px;
+  overflow:visible!important}
+.st-key-zb_fmt_w [data-testid="stButtonGroup"] button{margin:0!important;border-radius:8px!important}
+
 /* picker */
 .st-key-zbselbar{gap:8px!important;margin:-2px 0 2px}
 .st-key-zbselbar button{min-height:36px!important;padding:0 14px!important;font-size:13px!important}
