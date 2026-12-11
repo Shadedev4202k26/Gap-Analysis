@@ -1547,8 +1547,11 @@ def _hand_rows(table, fmt, ctx):
         # and stay prerolls when moved to a hook tag.
         if fmt in PREROLL_FMTS or (r["brand"], r["strain"]) in moved:
             r["family_hint"] = sorted(deals_mod.PREROLLS)
-    if ss.get("zb_bubbles", True) and ctx["deals"]:
-        deals_mod.attach(rows, ctx["deals"])
+        r["typed"] = True               # no category: see deals.bulk_for
+    if ss.get("zb_bubbles", True):
+        if ctx["deals"]:
+            deals_mod.attach(rows, ctx["deals"])
+        deals_mod.attach_bulk(rows)     # only where there is no weekly sale
     for r in rows:
         if r.get("own_deal"):           # typed on purpose, so it prints either way
             r["deal"] = dict(r["own_deal"])
@@ -1589,7 +1592,10 @@ def _step2_hand(ctx):
             })
         st.caption("Text prints exactly as typed; blank lines stay blank. Brand names "
                    "still pick up this week's deals, unless the row has its own "
-                   "**Sale** price (crosses out Price) or **Bubble**.")
+                   "**Sale** price (crosses out Price) or **Bubble**. A tag with no sale "
+                   "gets the standing bulk deal bubble on preroll sizes, or on a hook "
+                   "tag when the brand line says what it is (Preroll, Cart, Gummies, "
+                   "Rosin, Flower).")
         if _mix() == SPLIT:
             st.caption("**Split tags pair up row by row:** rows 1 and 2 share a tag, "
                        "then 3 and 4. A Qty of 2 puts the same strain on both halves.")
