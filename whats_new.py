@@ -24,6 +24,22 @@ STORE_TZ = ZoneInfo("America/Detroit")
 
 UPDATES = [
     {
+        "id": "move-tag-style",
+        "until": dt.date(2026, 12, 28),
+        "title": "Shelf tags: move tags to another style",
+        "body": ("Made preroll tags that should have been hook tags? You don't have to pick "
+                 "them again."),
+        "points": [
+            "**Tag style** is now at the top of **Pick tags** and **Review & print**",
+            "**Pick another style** and every tag you ticked moves to it, with your "
+            "quantities and changes",
+            "**Price, THC and the deal bubble come with it**: check the pages, then print",
+            "**To move only some**, untick the others first",
+        ],
+        "page": "studio",
+        "page_label": "Open Shelf tags",
+    },
+    {
         "id": "transfer-names-abbreviations",
         "until": dt.date(2026, 12, 25),
         "title": "Transfers: abbreviations, and typed names are kept",
